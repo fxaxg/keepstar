@@ -94,7 +94,6 @@ export class StarFieldLayer {
 
         const satMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
         satelliteMesh = new THREE.Mesh(this.res.satGeometry, satMat);
-        satelliteMesh.scale.setScalar(baseScale);
         ringMesh.add(satelliteMesh);
         satelliteMesh.position.set(1.75, 0, 0);
       }
