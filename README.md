@@ -33,3 +33,11 @@ Cloudflare 会自动识别 `functions/api/` 目录下的边缘函数。
 3. 在 GitHub OAuth App 中将 **Authorization callback URL** 设置为 `https://你的域名/api/auth/callback`。
 
 Vercel 会自动识别 `api/` 目录下的 Edge Functions 与 `vercel.json` 路由配置。
+
+## 贡献翻译 (Contributing Translations)
+
+本项目默认内置简体中文 (`zh-CN`) 与英文 (`en`)，欢迎社区提交其他语言 PR：
+
+1. 复制 `src/i18n/locales/en.json` 为 `src/i18n/locales/<lang>.json`（例如 `ja.json`）并翻译其中的字符串。
+2. 在 `src/i18n/index.tsx` 中导入并在 `LOCALES` 注册即可自动生效。
+

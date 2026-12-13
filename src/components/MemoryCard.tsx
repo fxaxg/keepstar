@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useI18n } from "../i18n";
 import type { CardView } from "../types";
 
 interface MemoryCardProps {
@@ -30,6 +31,7 @@ export function MemoryCard({
   onDecide,
   onOpenAiSettings,
 }: MemoryCardProps) {
+  const { t } = useI18n();
   const [dragX, setDragX] = useState(0);
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -95,20 +97,22 @@ export function MemoryCard({
       onPointerCancel={finishDrag}
     >
       <div className="stamp stamp-keep" style={{ opacity: dragX > 14 ? stampOpacity : 0 }}>
-        留存
+        {t("card.stampKeep")}
       </div>
       <div className="stamp stamp-leave" style={{ opacity: dragX < -14 ? stampOpacity : 0 }}>
-        道别
+        {t("card.stampLeave")}
       </div>
 
       <div className="card-body">
         <div className="memory-header">
           <div className="duration-trigger" tabIndex={0}>
-            <span>已陪伴</span>
+            <span>{t("card.accompaniedPrefix")}</span>
             <span className="duration-value">{card.starredDuration}</span>
-            <span className="exact-tooltip">点亮于 {card.starredExact}</span>
+            <span className="exact-tooltip">
+              {t("card.starredAtTooltip", { exact: card.starredExact })}
+            </span>
           </div>
-          {card.isArchived && <span className="archived-pill">已归档</span>}
+          {card.isArchived && <span className="archived-pill">{t("card.archivedBadge")}</span>}
         </div>
 
         <div
@@ -165,14 +169,14 @@ export function MemoryCard({
           <div className="ai-label-row">
             <span className="ai-label">
               {card.isAiSummary
-                ? "✦ AI 记忆速览"
+                ? t("card.aiLabelReady")
                 : aiLoading
-                  ? "✦ 正在生成 AI 记忆速览…"
-                  : "仓库简介"}
+                  ? t("card.aiLabelLoading")
+                  : t("card.aiLabelFallback")}
             </span>
             {!aiConfigured && !card.isAiSummary && (
               <button className="ai-unlock-link" onClick={onOpenAiSettings}>
-                配置 AI 解锁速览
+                {t("card.aiUnlockLink")}
               </button>
             )}
           </div>
@@ -186,34 +190,29 @@ export function MemoryCard({
               <p className="context-quote">{card.contextQuote}</p>
               <dl className="meta-list">
                 <div className="meta-row">
-                  <dt className="meta-key">最后 Commit</dt>
+                  <dt className="meta-key">{t("card.metaLastCommit")}</dt>
                   <dd className="meta-val" title={card.lastCommit}>
                     {card.lastCommit}
                   </dd>
                 </div>
                 <div className="meta-row">
-                  <dt className="meta-key">最新 Release</dt>
+                  <dt className="meta-key">{t("card.metaLastRelease")}</dt>
                   <dd className="meta-val" title={card.lastRelease}>
                     {card.lastRelease}
                   </dd>
                 </div>
                 <div className="meta-row">
-                  <dt className="meta-key">仓库诞生于</dt>
+                  <dt className="meta-key">{t("card.metaCreatedAt")}</dt>
                   <dd className="meta-val">{card.createdAt}</dd>
                 </div>
                 <div className="meta-row">
-                  <dt className="meta-key">开源协议</dt>
+                  <dt className="meta-key">{t("card.metaLicense")}</dt>
                   <dd className="meta-val">{card.license}</dd>
                 </div>
               </dl>
               <div className="detail-links">
-                <a
-                  className="gh-link"
-                  href={card.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  在 GitHub 打开仓库 ↗
+                <a className="gh-link" href={card.url} target="_blank" rel="noopener noreferrer">
+                  {t("card.openOnGithub")}
                 </a>
               </div>
             </div>
@@ -223,7 +222,7 @@ export function MemoryCard({
 
       <div className="card-footer">
         <button className="expand-trigger" type="button" onClick={onToggleExpand}>
-          <span>{expanded ? "收起细节" : "展开这段记忆"}</span>
+          <span>{expanded ? t("card.collapse") : t("card.expand")}</span>
           <svg
             width="14"
             height="14"

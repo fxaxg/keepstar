@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import type { FarewellItem } from "../types";
 
 interface FarewellDrawerProps {
@@ -17,17 +18,18 @@ export function FarewellDrawer({
   onRestore,
   onCommitAll,
 }: FarewellDrawerProps) {
+  const { t } = useI18n();
   if (!open) return null;
 
   return (
     <div className="backdrop" onClick={onClose}>
-      <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="告别清单">
+      <aside className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
           <div>
-            <div className="drawer-title">告别清单（{items.length}）</div>
-            <div className="drawer-sub">确认同步前不会取消任何 GitHub Star</div>
+            <div className="drawer-title">{t("drawer.title", { count: items.length })}</div>
+            <div className="drawer-sub">{t("drawer.subtitle")}</div>
           </div>
-          <button className="close-btn" onClick={onClose} aria-label="关闭">
+          <button className="close-btn" onClick={onClose} aria-label="Close">
             ✕
           </button>
         </div>
@@ -35,9 +37,9 @@ export function FarewellDrawer({
         <div className="drawer-list">
           {items.length === 0 ? (
             <div className="drawer-empty">
-              还没有待道别的项目。
+              {t("drawer.emptyLine1")}
               <br />
-              向左滑动或点击「道别」的仓库会暂存在这里，随时可以反悔。
+              {t("drawer.emptyLine2")}
             </div>
           ) : (
             items.map((item) => (
@@ -47,11 +49,11 @@ export function FarewellDrawer({
                     {item.owner}/{item.name}
                   </div>
                   <div className="farewell-note">
-                    已陪伴 {item.starredDuration} · {item.lang}
+                    {t("drawer.itemNote", { duration: item.starredDuration, lang: item.lang })}
                   </div>
                 </div>
                 <button className="restore-btn" onClick={() => onRestore(item.id)}>
-                  找回
+                  {t("drawer.restore")}
                 </button>
               </div>
             ))
@@ -61,10 +63,12 @@ export function FarewellDrawer({
         <div className="drawer-footer">
           {items.length > 0 && (
             <button className="btn-danger" disabled={committing} onClick={onCommitAll}>
-              {committing ? "正在同步取消 Star…" : `确认同步取消 Star（${items.length} 个）`}
+              {committing
+                ? t("drawer.committing")
+                : t("drawer.commitBtn", { count: items.length })}
             </button>
           )}
-          <div className="drawer-tip">取消 Star 后不可恢复原 Star 时间戳，请确认无误再同步</div>
+          <div className="drawer-tip">{t("drawer.tip")}</div>
         </div>
       </aside>
     </div>
