@@ -1,4 +1,4 @@
-import type { AiConfig, RepoRecord } from "../types";
+import type { AiConfig, ConstellationMode, RepoRecord } from "../types";
 
 const DB_NAME = "xingliu-web-db";
 const DB_VERSION = 1;
@@ -9,6 +9,7 @@ const LS_LOGIN = "xingliu_gh_login";
 const LS_ONBOARDED = "xingliu_onboarded";
 const LS_AI_CONFIG = "xingliu_ai_config";
 const LS_DUST_BRIGHTNESS = "keepstar_dust_brightness";
+const LS_CONSTELLATION_MODE = "keepstar_constellation_mode";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -57,6 +58,14 @@ export const storage = {
   },
   setDustBrightness(v: number) {
     localStorage.setItem(LS_DUST_BRIGHTNESS, String(Math.max(0, Math.min(1.6, v))));
+  },
+  getConstellationMode(): ConstellationMode {
+    const raw = localStorage.getItem(LS_CONSTELLATION_MODE);
+    if (raw === "focus" || raw === "always" || raw === "off") return raw;
+    return "always";
+  },
+  setConstellationMode(mode: ConstellationMode) {
+    localStorage.setItem(LS_CONSTELLATION_MODE, mode);
   },
 
   getAiConfig(): AiConfig {

@@ -42,6 +42,9 @@
   16%, 100% { transform: translateX(132%); opacity: 0; }
 }
 .threads { stroke: #d7e6ff94; stroke-width: 1; stroke-linecap: round; }
+.threads.ambient { stroke: rgba(205, 224, 255, 0.24); stroke-width: 0.9; }
+.threads.ambient line { animation: none; }
+.constellation.focused .threads.ambient { opacity: 0.14; transition: opacity .35s ease; }
 .threads line { animation: fade-in .4s ease; transition: stroke .22s, stroke-width .22s; }
 .threads line.active { stroke: #ffe99e; stroke-width: 1.8; filter: drop-shadow(0 0 4px #ffe49c99); }
 .threads circle { stroke: #fff4c694; stroke-width: 1; }
@@ -79,10 +82,23 @@
   white-space: nowrap;
 }
 
-.active { --tone: #aaedff; }
-.quiet { --tone: #ffda89; }
-.archived { --tone: #d8bbff; }
-.unknown { --tone: #fdfaea; }
+/* 3D rounded Telegram-style star sprites encoded as lightweight shared SVG textures */
+.active {
+  --tone: #aaedff;
+  --star-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='34%25' cy='26%25' r='72%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='34%25' stop-color='%239eeeff'/%3E%3Cstop offset='74%25' stop-color='%23439ee8'/%3E%3Cstop offset='100%25' stop-color='%232357a8'/%3E%3C/radialGradient%3E%3ClinearGradient id='s' x1='20%25' y1='8%25' x2='72%25' y2='72%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='.78'/%3E%3Cstop offset='46%25' stop-color='%23ffffff' stop-opacity='.06'/%3E%3Cstop offset='100%25' stop-color='%23163775' stop-opacity='.25'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 5.4c1.9 0 3.6 1.1 4.4 2.8l5.1 10.6c.4.8 1.2 1.4 2.1 1.5l11.6 1.6c1.9.3 3.4 1.6 4 3.4.6 1.8.1 3.8-1.3 5.1l-8.4 8.1c-.7.6-1 1.6-.8 2.5l2 11.5c.3 1.9-.5 3.8-2 4.9-1.5 1.1-3.6 1.3-5.3.4L33.2 52.3c-.8-.4-1.8-.4-2.6 0l-10.3 5.5c-1.7.9-3.8.7-5.3-.4-1.5-1.1-2.3-3-2-4.9l2-11.5c.2-.9-.1-1.9-.8-2.5L5.8 30.4c-1.4-1.3-1.9-3.3-1.3-5.1.6-1.8 2.1-3.1 4-3.4l11.6-1.6c.9-.1 1.7-.7 2.1-1.5l5.1-10.6C28.4 6.5 30.1 5.4 32 5.4z' fill='url(%23g)' stroke='%23d8f8ff' stroke-opacity='.55' stroke-width='1.2'/%3E%3Cpath d='M32 7.8c1.1 0 2.1.6 2.6 1.7l4.5 9.4c.6 1.2 1.8 2.1 3.1 2.3l10.2 1.4c1.1.2 2 1 2.3 2 .3 1.1 0 2.2-.8 3l-7.4 7.1c-1 1-1.4 2.3-1.2 3.7l1.7 10.1c.2 1.1-.3 2.2-1.2 2.9-.9.7-2.1.8-3.1.2l-9.1-4.8c-1.2-.6-2.6-.6-3.8 0l-9.1 4.8c-1 .5-2.2.4-3.1-.2-.9-.7-1.4-1.8-1.2-2.9l1.7-10.1c.2-1.3-.2-2.7-1.2-3.7l-7.4-7.1c-.8-.8-1.1-1.9-.8-3 .3-1 1.2-1.8 2.3-2l10.2-1.4c1.3-.2 2.5-1.1 3.1-2.3l4.5-9.4c.5-1.1 1.5-1.7 2.6-1.7z' fill='url(%23s)'/%3E%3C/svg%3E");
+}
+.quiet {
+  --tone: #ffda89;
+  --star-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='34%25' cy='26%25' r='72%25'%3E%3Cstop offset='0%25' stop-color='%23fffef2'/%3E%3Cstop offset='34%25' stop-color='%23ffe36e'/%3E%3Cstop offset='74%25' stop-color='%23f29f2e'/%3E%3Cstop offset='100%25' stop-color='%23b55a12'/%3E%3C/radialGradient%3E%3ClinearGradient id='s' x1='20%25' y1='8%25' x2='72%25' y2='72%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='.78'/%3E%3Cstop offset='46%25' stop-color='%23ffffff' stop-opacity='.06'/%3E%3Cstop offset='100%25' stop-color='%23783404' stop-opacity='.25'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 5.4c1.9 0 3.6 1.1 4.4 2.8l5.1 10.6c.4.8 1.2 1.4 2.1 1.5l11.6 1.6c1.9.3 3.4 1.6 4 3.4.6 1.8.1 3.8-1.3 5.1l-8.4 8.1c-.7.6-1 1.6-.8 2.5l2 11.5c.3 1.9-.5 3.8-2 4.9-1.5 1.1-3.6 1.3-5.3.4L33.2 52.3c-.8-.4-1.8-.4-2.6 0l-10.3 5.5c-1.7.9-3.8.7-5.3-.4-1.5-1.1-2.3-3-2-4.9l2-11.5c.2-.9-.1-1.9-.8-2.5L5.8 30.4c-1.4-1.3-1.9-3.3-1.3-5.1.6-1.8 2.1-3.1 4-3.4l11.6-1.6c.9-.1 1.7-.7 2.1-1.5l5.1-10.6C28.4 6.5 30.1 5.4 32 5.4z' fill='url(%23g)' stroke='%23fff6cc' stroke-opacity='.58' stroke-width='1.2'/%3E%3Cpath d='M32 7.8c1.1 0 2.1.6 2.6 1.7l4.5 9.4c.6 1.2 1.8 2.1 3.1 2.3l10.2 1.4c1.1.2 2 1 2.3 2 .3 1.1 0 2.2-.8 3l-7.4 7.1c-1 1-1.4 2.3-1.2 3.7l1.7 10.1c.2 1.1-.3 2.2-1.2 2.9-.9.7-2.1.8-3.1.2l-9.1-4.8c-1.2-.6-2.6-.6-3.8 0l-9.1 4.8c-1 .5-2.2.4-3.1-.2-.9-.7-1.4-1.8-1.2-2.9l1.7-10.1c.2-1.3-.2-2.7-1.2-3.7l-7.4-7.1c-.8-.8-1.1-1.9-.8-3 .3-1 1.2-1.8 2.3-2l10.2-1.4c1.3-.2 2.5-1.1 3.1-2.3l4.5-9.4c.5-1.1 1.5-1.7 2.6-1.7z' fill='url(%23s)'/%3E%3C/svg%3E");
+}
+.archived {
+  --tone: #d8bbff;
+  --star-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='34%25' cy='26%25' r='72%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='34%25' stop-color='%23dfc2ff'/%3E%3Cstop offset='74%25' stop-color='%239162e6'/%3E%3Cstop offset='100%25' stop-color='%234d2c96'/%3E%3C/radialGradient%3E%3ClinearGradient id='s' x1='20%25' y1='8%25' x2='72%25' y2='72%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='.76'/%3E%3Cstop offset='46%25' stop-color='%23ffffff' stop-opacity='.06'/%3E%3Cstop offset='100%25' stop-color='%232f1766' stop-opacity='.25'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 5.4c1.9 0 3.6 1.1 4.4 2.8l5.1 10.6c.4.8 1.2 1.4 2.1 1.5l11.6 1.6c1.9.3 3.4 1.6 4 3.4.6 1.8.1 3.8-1.3 5.1l-8.4 8.1c-.7.6-1 1.6-.8 2.5l2 11.5c.3 1.9-.5 3.8-2 4.9-1.5 1.1-3.6 1.3-5.3.4L33.2 52.3c-.8-.4-1.8-.4-2.6 0l-10.3 5.5c-1.7.9-3.8.7-5.3-.4-1.5-1.1-2.3-3-2-4.9l2-11.5c.2-.9-.1-1.9-.8-2.5L5.8 30.4c-1.4-1.3-1.9-3.3-1.3-5.1.6-1.8 2.1-3.1 4-3.4l11.6-1.6c.9-.1 1.7-.7 2.1-1.5l5.1-10.6C28.4 6.5 30.1 5.4 32 5.4z' fill='url(%23g)' stroke='%23f1e3ff' stroke-opacity='.55' stroke-width='1.2'/%3E%3Cpath d='M32 7.8c1.1 0 2.1.6 2.6 1.7l4.5 9.4c.6 1.2 1.8 2.1 3.1 2.3l10.2 1.4c1.1.2 2 1 2.3 2 .3 1.1 0 2.2-.8 3l-7.4 7.1c-1 1-1.4 2.3-1.2 3.7l1.7 10.1c.2 1.1-.3 2.2-1.2 2.9-.9.7-2.1.8-3.1.2l-9.1-4.8c-1.2-.6-2.6-.6-3.8 0l-9.1 4.8c-1 .5-2.2.4-3.1-.2-.9-.7-1.4-1.8-1.2-2.9l1.7-10.1c.2-1.3-.2-2.7-1.2-3.7l-7.4-7.1c-.8-.8-1.1-1.9-.8-3 .3-1 1.2-1.8 2.3-2l10.2-1.4c1.3-.2 2.5-1.1 3.1-2.3l4.5-9.4c.5-1.1 1.5-1.7 2.6-1.7z' fill='url(%23s)'/%3E%3C/svg%3E");
+}
+.unknown {
+  --tone: #fdfaea;
+  --star-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='34%25' cy='26%25' r='72%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='38%25' stop-color='%23f7f1de'/%3E%3Cstop offset='78%25' stop-color='%23c8bea4'/%3E%3Cstop offset='100%25' stop-color='%23887e6b'/%3E%3C/radialGradient%3E%3ClinearGradient id='s' x1='20%25' y1='8%25' x2='72%25' y2='72%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='.8'/%3E%3Cstop offset='46%25' stop-color='%23ffffff' stop-opacity='.06'/%3E%3Cstop offset='100%25' stop-color='%23595244' stop-opacity='.22'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 5.4c1.9 0 3.6 1.1 4.4 2.8l5.1 10.6c.4.8 1.2 1.4 2.1 1.5l11.6 1.6c1.9.3 3.4 1.6 4 3.4.6 1.8.1 3.8-1.3 5.1l-8.4 8.1c-.7.6-1 1.6-.8 2.5l2 11.5c.3 1.9-.5 3.8-2 4.9-1.5 1.1-3.6 1.3-5.3.4L33.2 52.3c-.8-.4-1.8-.4-2.6 0l-10.3 5.5c-1.7.9-3.8.7-5.3-.4-1.5-1.1-2.3-3-2-4.9l2-11.5c.2-.9-.1-1.9-.8-2.5L5.8 30.4c-1.4-1.3-1.9-3.3-1.3-5.1.6-1.8 2.1-3.1 4-3.4l11.6-1.6c.9-.1 1.7-.7 2.1-1.5l5.1-10.6C28.4 6.5 30.1 5.4 32 5.4z' fill='url(%23g)' stroke='%23ffffff' stroke-opacity='.55' stroke-width='1.2'/%3E%3Cpath d='M32 7.8c1.1 0 2.1.6 2.6 1.7l4.5 9.4c.6 1.2 1.8 2.1 3.1 2.3l10.2 1.4c1.1.2 2 1 2.3 2 .3 1.1 0 2.2-.8 3l-7.4 7.1c-1 1-1.4 2.3-1.2 3.7l1.7 10.1c.2 1.1-.3 2.2-1.2 2.9-.9.7-2.1.8-3.1.2l-9.1-4.8c-1.2-.6-2.6-.6-3.8 0l-9.1 4.8c-1 .5-2.2.4-3.1-.2-.9-.7-1.4-1.8-1.2-2.9l1.7-10.1c.2-1.3-.2-2.7-1.2-3.7l-7.4-7.1c-.8-.8-1.1-1.9-.8-3 .3-1 1.2-1.8 2.3-2l10.2-1.4c1.3-.2 2.5-1.1 3.1-2.3l4.5-9.4c.5-1.1 1.5-1.7 2.6-1.7z' fill='url(%23s)'/%3E%3C/svg%3E");
+}
 .sky-depth, .constellation {
   position: absolute;
   inset: 0;
@@ -122,9 +138,10 @@
   pointer-events: none;
 }
 .focus-star::before {
-  background: linear-gradient(150deg,#fff 4%,currentColor 46%,color-mix(in srgb,currentColor 79%,#c0679c));
+  z-index: 1;
+  background: var(--star-art) center / contain no-repeat;
   rotate: var(--angle);
-  clip-path: polygon(50% 0,65% 32%,100% 39%,74% 63%,81% 99%,50% 81%,18% 99%,25% 63%,0 39%,35% 32%);
+  filter: drop-shadow(0 2px 6px color-mix(in srgb, currentColor 42%, #070d24));
   transition: scale .22s var(--ease);
 }
 .focus-star::after {
@@ -178,9 +195,10 @@
   pointer-events: none;
 }
 .project-star::before {
-  background: linear-gradient(150deg,#fff 4%,currentColor 46%,color-mix(in srgb,currentColor 79%,#c0679c));
+  z-index: 1;
+  background: var(--star-art) center / contain no-repeat;
   rotate: var(--angle);
-  clip-path: polygon(50% 0,65% 32%,100% 39%,74% 63%,81% 99%,50% 81%,18% 99%,25% 63%,0 39%,35% 32%);
+  filter: drop-shadow(0 2px 5px color-mix(in srgb, currentColor 34%, #070d24));
   transition: scale .26s var(--ease);
 }
 .project-star::after {
@@ -194,17 +212,61 @@
 @keyframes glint { 0%,100% { opacity: .1; } 47% { opacity: .42; scale: 2.9; } }
 .project-star:is(:hover,:focus-visible):enabled { z-index: 1; }
 .project-star:is(:hover,:focus-visible):enabled::before { scale: 1.25; }
-.orbit, .project-star.keep {
+.project-star.keep {
   box-shadow: 0 0 0 1px currentColor;
   border-radius: 50%;
 }
-.orbit {
+/* Own repository: tilted Saturn-like starlight halo tucked behind the 3D star */
+.cross-flare {
   position: absolute;
-  width: calc(var(--size) * 1.36);
-  aspect-ratio: 1;
+  z-index: 0;
+  width: calc(var(--size) * 2.05);
+  height: calc(var(--size) * 2.05);
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, currentColor 76%, #fff);
+  box-shadow:
+    0 0 8px color-mix(in srgb, currentColor 52%, transparent),
+    inset 0 0 6px color-mix(in srgb, currentColor 36%, transparent);
+  transform: rotate(-24deg) scaleY(0.38);
   pointer-events: none;
+  opacity: .9;
 }
-.orbit.own { outline: 1px solid; outline-offset: 3px; }
+.cross-flare::after {
+  content: "";
+  position: absolute;
+  right: -2.5px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 8px 1.5px #fff6d6;
+}
+/* PR contributor: delicate dashed orbital track with a tiny orbiting satellite */
+.pr-orbit {
+  position: absolute;
+  width: calc(var(--size) * 1.65);
+  height: calc(var(--size) * 1.65);
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, currentColor 62%, transparent);
+  pointer-events: none;
+  animation: orbit-spin 16s linear infinite;
+}
+.pr-orbit::after {
+  content: "";
+  position: absolute;
+  top: -2.2px;
+  left: 50%;
+  translate: -50% 0;
+  width: 4.4px;
+  height: 4.4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px 1px currentColor;
+}
+.constellation.moving .pr-orbit { animation-play-state: paused; }
+@keyframes orbit-spin { to { rotate: 360deg; } }
 .project-star:disabled { pointer-events: none; opacity: .48; }
 .project-star.keep { animation: ring .8s ease-out; }
 @keyframes ring { 48% { box-shadow: 0 0 0 5px #fff3b970; } }

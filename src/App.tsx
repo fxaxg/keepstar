@@ -15,7 +15,7 @@ import { generateMemorySummary } from "./lib/ai";
 import { storage } from "./lib/db";
 import { toFarewellItem } from "./lib/deck";
 import { fetchAllStarsAndFootprints, fetchReadmeExcerpt, fetchRepoCover, fetchViewerLogin, unstarReposBatch } from "./lib/github";
-import type { RepoRecord } from "./types";
+import type { ConstellationMode, RepoRecord } from "./types";
 
 type Panel = "auth" | "guide" | "settings" | "drawer" | null;
 
@@ -43,6 +43,7 @@ export default function App() {
   const [loadingIds, setLoadingIds] = useState(new Set<string>());
   const [streamingSummaries, setStreamingSummaries] = useState<Record<string, string>>({});
   const [dustBrightness, setDustBrightness] = useState(storage.getDustBrightness);
+  const [constellationMode, setConstellationMode] = useState<ConstellationMode>(storage.getConstellationMode);
   const [dustMenuOpen, setDustMenuOpen] = useState(false);
   const loadingIdsRef = useRef(loadingIds);
   loadingIdsRef.current = loadingIds;
@@ -66,6 +67,10 @@ export default function App() {
   useEffect(() => {
     storage.setDustBrightness(dustBrightness);
   }, [dustBrightness]);
+
+  useEffect(() => {
+    storage.setConstellationMode(constellationMode);
+  }, [constellationMode]);
 
   useEffect(() => {
     if (!dustMenuOpen) return;
@@ -289,19 +294,40 @@ export default function App() {
             </button>
             {dustMenuOpen && (
               <div className="dust-popover" role="group" aria-label={t("topbar.dustTitle")}>
-                <div className="dust-popover-head">
-                  <span>{t("topbar.dustLabel")}</span>
-                  <span>{Math.round(dustBrightness * 100)}%</span>
+                <div className="dust-popover-section">
+                  <div className="dust-popover-head">
+                    <span>{t("topbar.dustLabel")}</span>
+                    <span>{Math.round(dustBrightness * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.6}
+                    step={0.05}
+                    value={dustBrightness}
+                    onChange={e => setDustBrightness(Number(e.target.value))}
+                    aria-label={t("topbar.dustLabel")}
+                  />
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={1.6}
-                  step={0.05}
-                  value={dustBrightness}
-                  onChange={e => setDustBrightness(Number(e.target.value))}
-                  aria-label={t("topbar.dustLabel")}
-                />
+                <div className="dust-popover-section">
+                  <div className="dust-popover-head">
+                    <span>{t("topbar.constellationLabel")}</span>
+                  </div>
+                  <div className="mode-segmented" role="radiogroup" aria-label={t("topbar.constellationLabel")}>
+                    {(["focus", "always", "off"] as const).map(mode => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={constellationMode === mode}
+                        className={constellationMode === mode ? "active" : undefined}
+                        onClick={() => setConstellationMode(mode)}
+                      >
+                        {t("topbar.constellation_" + mode)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -315,11 +341,12 @@ export default function App() {
           play={play} busy={syncing || committing} onDemo={enterDemo} onLogin={onLogin} onDrawer={onDrawer}
           onSettings={onSettings} onRead={onRead} loadingIds={loadingIds}
           streamingSummaries={streamingSummaries} dustBrightness={dustBrightness}
+          constellationMode={constellationMode}
           aiConfigured={!!aiConfig}
           onDecision={decide} onRestart={() => restart()} />
       ) : (
         <>
-          <Sky repos={[]} dustBrightness={dustBrightness} onPet={() => play("pet")} onPick={() => {}} />
+          <Sky repos={[]} dustBrightness={dustBrightness} constellationMode={constellationMode} onPet={() => play("pet")} onPick={() => {}} />
           {!onboarded ?
             <div className="onboarding"><AuthView step={2} login={login} onFinishOnboarding={() => {
               refreshAi(); setOnboarded(true);

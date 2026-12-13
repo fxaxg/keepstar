@@ -1,3 +1,12 @@
+export interface StarInput {
+  id: string;
+  starredAt: string;
+  stargazerCount: number;
+  isOwn: boolean;
+  hasPr: boolean;
+  hasBond: boolean;
+}
+
 export interface StarPoint {
   x: number;
   y: number;
@@ -30,9 +39,42 @@ export interface SkyLayout {
   clusters: ConstellationCluster[];
 }
 
+export interface WeeklyGroup {
+  id: number;
+  members: number[];
+  anchorMs: number;
+}
+
 const MONTHS_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const WEEK_MS = 7 * 86400000;
 const MAX_CLUSTER_SIZE = 8;
+
+// Group stars into 7-day constellations (capped at MAX_CLUSTER_SIZE for visual clarity).
+export function groupWeeklyConstellations(starredDates: string[]): WeeklyGroup[] {
+  const indexed = starredDates.map((d, i) => ({ i, ms: Date.parse(d) }));
+  indexed.sort((a, b) => {
+    const am = Number.isFinite(a.ms) ? a.ms : -Infinity;
+    const bm = Number.isFinite(b.ms) ? b.ms : -Infinity;
+    return am - bm || a.i - b.i;
+  });
+
+  const groups: WeeklyGroup[] = [];
+  for (const item of indexed) {
+    const last = groups[groups.length - 1];
+    if (
+      last &&
+      Number.isFinite(item.ms) &&
+      Number.isFinite(last.anchorMs) &&
+      item.ms - last.anchorMs <= WEEK_MS &&
+      last.members.length < MAX_CLUSTER_SIZE
+    ) {
+      last.members.push(item.i);
+    } else {
+      groups.push({ id: groups.length, members: [item.i], anchorMs: item.ms });
+    }
+  }
+  return groups;
+}
 
 function segmentsIntersect(
   ax: number, ay: number, bx: number, by: number,
@@ -160,14 +202,28 @@ function formatClusterLabel(starredMs: number): string {
   return `${d.getFullYear()} · ${MONTHS_SHORT[d.getMonth()]}`;
 }
 
+// Compute star magnitude (0..1) from personal bond + logarithmic repository scale.
+function computeMagnitude(input: StarInput, jitter: number): number {
+  const starScale = Math.min(1, Math.log10(Math.max(10, input.stargazerCount + 10)) / 5.2);
+  let mag = starScale * .62 + jitter * .12;
+  if (input.isOwn) {
+    mag = Math.max(mag + .34, .88);
+  } else if (input.hasPr) {
+    mag = Math.max(mag + .26, .74);
+  } else if (input.hasBond) {
+    mag += .14;
+  }
+  return Math.max(.08, Math.min(1, mag));
+}
+
 // Seeded sampling keeps the sky still while choices and translations change.
 // Stars starred within the same week gather into local Stellarium-like constellations.
 export function layoutStars(
-  starredDates: string[],
+  inputs: StarInput[],
   width: number,
   height: number
 ): SkyLayout {
-  const count = starredDates.length;
+  const count = inputs.length;
   if (!count || !width || !height) return { points: [], clusters: [] };
 
   const mobile = width <= 720;
@@ -182,36 +238,13 @@ export function layoutStars(
 
   let seed = 7321;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const maxSize = Math.min(mobile ? 25 : 36, binSize * .9);
+  const maxSize = Math.min(mobile ? 26 : 36, Math.max(16, binSize * .92));
+  const minSize = mobile ? 6.5 : 8;
 
-  // 1. Group stars into weekly constellations (capped at MAX_CLUSTER_SIZE for visual clarity).
-  const indexed = starredDates.map((d, i) => ({ i, ms: Date.parse(d) }));
-  indexed.sort((a, b) => {
-    const am = Number.isFinite(a.ms) ? a.ms : -Infinity;
-    const bm = Number.isFinite(b.ms) ? b.ms : -Infinity;
-    return am - bm || a.i - b.i;
-  });
-
-  const rawGroups: Array<{ members: number[]; anchorMs: number }> = [];
-  for (const item of indexed) {
-    const last = rawGroups[rawGroups.length - 1];
-    if (
-      last &&
-      Number.isFinite(item.ms) &&
-      Number.isFinite(last.anchorMs) &&
-      item.ms - last.anchorMs <= WEEK_MS &&
-      last.members.length < MAX_CLUSTER_SIZE
-    ) {
-      last.members.push(item.i);
-    } else {
-      rawGroups.push({ members: [item.i], anchorMs: item.ms });
-    }
-  }
+  const rawGroups = groupWeeklyConstellations(inputs.map(r => r.starredAt));
 
   // Place larger constellations first so they claim open regions of the sky cleanly.
-  const orderedGroups = rawGroups
-    .map((g, idx) => ({ ...g, id: idx }))
-    .sort((a, b) => b.members.length - a.members.length || a.id - b.id);
+  const orderedGroups = [...rawGroups].sort((a, b) => b.members.length - a.members.length || a.id - b.id);
 
   const isLegal = (x: number, y: number, pad: number, soft: boolean): boolean => {
     if (x < pad || x > width - pad || y < top + pad || y > height * .82 - pad) return false;
@@ -249,15 +282,15 @@ export function layoutStars(
     bins.get(key)!.push(pt);
   };
 
-  const sampleGlobal = (size: number, depth: number, clusterId: number): StarPoint => {
+  const sampleGlobal = (size: number, mag: number, clusterId: number): StarPoint => {
     const pad = size / 2 + 4;
     for (let attempt = 0; ; attempt++) {
       const x = pad + random() * (width - 2 * pad);
       const y = top + pad + random() * (height * .82 - top - pad);
       if (!isLegal(x, y, pad, attempt < 180)) continue;
-      const hit = Math.min(44, binSize * (.72 + .28 * depth)) * (attempt > 60 ? .64 : 1);
+      const hit = Math.min(44, Math.max(size + 8, binSize * (.68 + .3 * mag))) * (attempt > 60 ? .64 : 1);
       if (isCrowded(x, y, hit) && attempt < 240) continue;
-      const pt: StarPoint = { x, y, size, hit, tilt: random() * 36 - 18, clusterId };
+      const pt: StarPoint = { x, y, size, hit, tilt: random() * 28 - 14, clusterId };
       insertPoint(pt);
       return pt;
     }
@@ -267,26 +300,22 @@ export function layoutStars(
   const clusters: ConstellationCluster[] = new Array(rawGroups.length);
 
   // Target step distance between stars inside the same constellation.
-  const baseStep = Math.max(mobile ? 30 : 42, Math.min(mobile ? 68 : 96, binSize * 1.45));
+  const baseStep = Math.max(mobile ? 32 : 46, Math.min(mobile ? 70 : 98, binSize * 1.48));
 
   for (const group of orderedGroups) {
     const placed: StarPoint[] = [];
 
     for (let k = 0; k < group.members.length; k++) {
       const repoIdx = group.members[k];
-      // Make the first star in a multi-star constellation slightly more prominent (Alpha star).
-      const depth = k === 0 && group.members.length > 1
-        ? .42 + .58 * (random() ** 1.4)
-        : random() ** 2.3;
-      const size = Math.max(1.8, maxSize * (.23 + .77 * depth));
+      const mag = computeMagnitude(inputs[repoIdx], random());
+      const size = minSize + (maxSize - minSize) * (mag ** 1.15);
       const pad = size / 2 + 4;
-      const hit = Math.min(44, binSize * (.68 + .28 * depth));
+      const hit = Math.min(44, Math.max(size + 8, binSize * (.66 + .3 * mag)));
 
       let pt: StarPoint | null = null;
       if (k === 0) {
-        pt = sampleGlobal(size, depth, group.id);
+        pt = sampleGlobal(size, mag, group.id);
       } else {
-        // Grow organically from an existing star in the same constellation.
         for (let attempt = 0; attempt < 90; attempt++) {
           const base = placed[attempt % placed.length];
           const angle = random() * Math.PI * 2;
@@ -297,12 +326,12 @@ export function layoutStars(
           if (!isLegal(x, y, pad, false)) continue;
           const relaxedHit = attempt > 45 ? hit * .68 : hit;
           if (isCrowded(x, y, relaxedHit)) continue;
-          pt = { x, y, size, hit: relaxedHit, tilt: random() * 36 - 18, clusterId: group.id };
+          pt = { x, y, size, hit: relaxedHit, tilt: random() * 28 - 14, clusterId: group.id };
           insertPoint(pt);
           break;
         }
         if (!pt) {
-          pt = sampleGlobal(size, depth, group.id);
+          pt = sampleGlobal(size, mag, group.id);
         }
       }
 

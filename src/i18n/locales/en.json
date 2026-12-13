@@ -9,8 +9,12 @@
     "syncing": "Syncing…",
     "syncTitle": "Sync latest stars from GitHub",
     "settingsTitle": "AI & Account Settings",
-    "dustTitle": "Adjust background stardust brightness",
+    "dustTitle": "Sky appearance & constellations",
     "dustLabel": "Stardust",
+    "constellationLabel": "Constellation lines",
+    "constellation_focus": "On focus",
+    "constellation_always": "Always",
+    "constellation_off": "Off",
     "themeTitle": "Toggle light / dark theme",
     "langTitle": "Switch language (中文 / English)"
   },

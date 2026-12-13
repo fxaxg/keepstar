@@ -1,8 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useI18n } from "../i18n";
 import { starStatus } from "../lib/deck";
-import { layoutStars, type StarPoint } from "../lib/sky";
-import type { RepoRecord } from "../types";
+import { layoutStars, type StarInput, type StarPoint } from "../lib/sky";
+import type { ConstellationMode, RepoRecord } from "../types";
 import { Moon } from "./Moon";
 import "./sky.css";
 
@@ -143,6 +143,7 @@ interface SkyProps {
   advancing?: boolean;
   login?: string | null;
   dustBrightness?: number;
+  constellationMode?: ConstellationMode;
   hoveredCompanionId?: string;
   onHoverCompanion?: (id: string | undefined) => void;
   onPick: (id: string) => void;
@@ -171,7 +172,8 @@ const Field = memo(function Field({ repos, points, width, login }: FieldProps) {
       disabled={!!repo.decision} aria-label={repo.nameWithOwner + " · " + t("sky." + status)}
       style={{ left: x, top: y, width: hit, height: hit, "--angle": tilt + "deg", "--size": size + "px",
         "--delay": -(i % 17) * .34 + "s", "--drift": (halfW - x) + "px" } as CSSProperties}>
-      {(own || repo.prs.length > 0) && <i className={own ? "orbit own" : "orbit"} />}
+      {own && <i className="cross-flare" aria-hidden="true" />}
+      {!own && repo.prs.length > 0 && <i className="pr-orbit" aria-hidden="true" />}
     </button>;
   });
 });
@@ -182,6 +184,7 @@ export function Sky({
   advancing,
   login,
   dustBrightness = 1,
+  constellationMode = "always",
   hoveredCompanionId,
   onHoverCompanion,
   onPick,
@@ -211,11 +214,23 @@ export function Sky({
   }, [selected?.nameWithOwner, advancing]);
 
   const { width, height } = bounds;
-  const layoutKey = useMemo(() => repos.map(r => r.starredAt).join("|"), [repos]);
-  const { points, clusters } = useMemo(
-    () => layoutStars(layoutKey ? layoutKey.split("|") : [], width, height),
-    [layoutKey, width, height]
+  const loginLower = login?.toLowerCase() ?? "";
+  const layoutKey = useMemo(
+    () => repos.map(r => `${r.nameWithOwner}:${r.starredAt}:${r.stargazerCount}:${r.prs.length}:${r.issues.length}:${r.fork ? 1 : 0}`).join("|") + "|" + loginLower,
+    [repos, loginLower]
   );
+  const { points, clusters } = useMemo(() => {
+    const inputs: StarInput[] = repos.map(r => ({
+      id: r.nameWithOwner,
+      starredAt: r.starredAt,
+      stargazerCount: r.stargazerCount,
+      isOwn: Boolean(loginLower) && r.owner.toLowerCase() === loginLower,
+      hasPr: r.prs.length > 0,
+      hasBond: r.issues.length > 0 || Boolean(r.fork),
+    }));
+    return layoutStars(inputs, width, height);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutKey, width, height]);
 
   // Precompute index lookup so hover/click stays O(1).
   const indexById = useMemo(() => {
@@ -242,37 +257,53 @@ export function Sky({
       .map(i => ({ index: i, repo: repos[i], point: points[i] }));
   }, [activeCluster, index, points, repos, selected]);
 
+  const trimEdge = (a: number, b: number) => {
+    const pa = points[a];
+    const pb = points[b];
+    if (!pa || !pb) return null;
+    const dx = pb.x - pa.x;
+    const dy = pb.y - pa.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return null;
+    const ux = dx / len;
+    const uy = dy / len;
+    const trimA = Math.min(len * .35, pa.size * .55 + 4);
+    const trimB = Math.min(len * .35, pb.size * .55 + 4);
+    if (len <= trimA + trimB + 2) return null;
+    return {
+      a,
+      b,
+      x1: pa.x + ux * trimA,
+      y1: pa.y + uy * trimA,
+      x2: pb.x - ux * trimB,
+      y2: pb.y - uy * trimB,
+    };
+  };
+
   const clusterEdges = useMemo(() => {
-    if (!activeCluster) return [];
+    if (!activeCluster || constellationMode === "off") return [];
     const visible = new Set<number>();
     if (index != null) visible.add(index);
     for (const item of related) visible.add(item.index);
     return activeCluster.edges
       .filter(e => visible.has(e.a) && visible.has(e.b))
-      .map(e => {
-        const pa = points[e.a];
-        const pb = points[e.b];
-        const dx = pb.x - pa.x;
-        const dy = pb.y - pa.y;
-        const len = Math.hypot(dx, dy);
-        if (len < 1) return null;
-        const ux = dx / len;
-        const uy = dy / len;
-        // Stellarium-style breathing gap so constellation lines stop cleanly outside star cores.
-        const trimA = Math.min(len * .35, pa.size * .55 + 4);
-        const trimB = Math.min(len * .35, pb.size * .55 + 4);
-        if (len <= trimA + trimB + 2) return null;
-        return {
-          a: e.a,
-          b: e.b,
-          x1: pa.x + ux * trimA,
-          y1: pa.y + uy * trimA,
-          x2: pb.x - ux * trimB,
-          y2: pb.y - uy * trimB,
-        };
-      })
+      .map(e => trimEdge(e.a, e.b))
       .filter((e): e is NonNullable<typeof e> => e !== null);
-  }, [activeCluster, index, related, points]);
+  }, [activeCluster, constellationMode, index, related, points]);
+
+  const ambientEdges = useMemo(() => {
+    if (constellationMode !== "always") return [];
+    const out: Array<NonNullable<ReturnType<typeof trimEdge>>> = [];
+    for (const c of clusters) {
+      if (activeCluster && c.id === activeCluster.id) continue;
+      for (const e of c.edges) {
+        if (repos[e.a]?.decision === "unstarred" || repos[e.b]?.decision === "unstarred") continue;
+        const trimmed = trimEdge(e.a, e.b);
+        if (trimmed) out.push(trimmed);
+      }
+    }
+    return out;
+  }, [constellationMode, clusters, activeCluster, points, repos]);
 
   const isDesktopSplit = width > 960;
 
@@ -361,6 +392,13 @@ export function Sky({
         }}
       >
         <Field repos={repos} points={points} width={width} login={login} />
+        {ambientEdges.length > 0 && (
+          <svg className="threads ambient" width="100%" height="100%" aria-hidden="true">
+            {ambientEdges.map(edge => (
+              <line key={`${edge.a}-${edge.b}`} x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} />
+            ))}
+          </svg>
+        )}
         {point && (
           <svg className="threads" width="100%" height="100%" aria-hidden={!selected}>
             {clusterEdges.map(edge => {
@@ -411,7 +449,7 @@ export function Sky({
             <circle cx={point.x} cy={point.y} r={point.size / 2 + 6} fill="none" />
           </svg>
         )}
-        {selected && activeCluster && activeCluster.label && related.length > 0 && (
+        {selected && constellationMode !== "off" && activeCluster && activeCluster.label && related.length > 0 && (
           <span
             className="constellation-caption"
             style={{
@@ -438,11 +476,15 @@ export function Sky({
                 "--size": Math.max(point.size, 10) + "px",
               } as CSSProperties}
               aria-hidden="true"
-            />
+            >
+              {Boolean(loginLower) && selected.owner.toLowerCase() === loginLower && <i className="cross-flare" />}
+              {!(Boolean(loginLower) && selected.owner.toLowerCase() === loginLower) && selected.prs.length > 0 && <i className="pr-orbit" />}
+            </div>
             {related.map(item => {
               const id = item.repo.nameWithOwner;
               const st = starStatus(item.repo);
               const isHovered = hoveredCompanionId === id;
+              const isOwn = Boolean(loginLower) && item.repo.owner.toLowerCase() === loginLower;
               return (
                 <button
                   key={id}
@@ -468,6 +510,8 @@ export function Sky({
                     onPick(id);
                   }}
                 >
+                  {isOwn && <i className="cross-flare" aria-hidden="true" />}
+                  {!isOwn && item.repo.prs.length > 0 && <i className="pr-orbit" aria-hidden="true" />}
                   <span className="companion-tag">{item.repo.name}</span>
                 </button>
               );

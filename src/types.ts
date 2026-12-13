@@ -92,3 +92,5 @@ export interface AiConfig {
   apiKey: string;
   enableThinking?: boolean;
 }
+
+export type ConstellationMode = "focus" | "always" | "off";

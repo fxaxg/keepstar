@@ -9,8 +9,12 @@
     "syncing": "同步中…",
     "syncTitle": "从 GitHub 重新拉取最新 Star",
     "settingsTitle": "AI 与账号设置",
-    "dustTitle": "调节背景星尘亮度",
+    "dustTitle": "星空外观与连线设置",
     "dustLabel": "星尘亮度",
+    "constellationLabel": "星座连线",
+    "constellation_focus": "悬停显示",
+    "constellation_always": "全景常显",
+    "constellation_off": "关闭",
     "themeTitle": "切换浅色 / 深色模式",
     "langTitle": "切换语言 (中文 / English)"
   },

@@ -4,7 +4,8 @@ import { AnimatePresence, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Layers, RotateCcw, Sparkles, Star, Undo2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { reviewOrder, starStatus, toCardView } from "../lib/deck";
-import type { RepoRecord } from "../types";
+import { groupWeeklyConstellations } from "../lib/sky";
+import type { ConstellationMode, RepoRecord } from "../types";
 import type { Play } from "./Ambience";
 import { GithubIcon } from "./Brand";
 import { Landing } from "./Landing";
@@ -29,6 +30,7 @@ interface ReviewProps {
   loadingIds: Set<string>;
   streamingSummaries: Record<string, string>;
   dustBrightness: number;
+  constellationMode: ConstellationMode;
   aiConfigured: boolean;
   onSettings: () => void;
 }
@@ -41,13 +43,22 @@ export function Review(props: ReviewProps) {
   const [selectedId, setSelectedId] = useState<string>();
   const [hoveredCompanionId, setHoveredCompanionId] = useState<string>();
   const [history, setHistory] = useState<string[]>([]);
-  const [continuous, setContinuous] = useState(false);
+  const [continuous, setContinuous] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [direction, setDirection] = useState(0);
   const [switchingStar, setSwitchingStar] = useState(false);
   const writing = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(repos.map(r => [r.nameWithOwner, r])), [repos]);
+  const clusterSiblings = useMemo(() => {
+    const groups = groupWeeklyConstellations(repos.map(r => r.starredAt));
+    const map = new Map<string, string[]>();
+    for (const g of groups) {
+      const ids = g.members.map(i => repos[i].nameWithOwner);
+      for (const id of ids) map.set(id, ids);
+    }
+    return map;
+  }, [repos]);
   const pending = useMemo(() => order.filter(id => byId.get(id)?.decision === null), [byId, order]);
   const selected = selectedId ? byId.get(selectedId) : undefined;
   const card = useMemo(() => selected && toCardView(selected, repos, login ?? "", locale),
@@ -74,7 +85,7 @@ export function Review(props: ReviewProps) {
     if (selectedId) stage.current?.focus({ preventScroll: true });
   }, [selectedId]);
 
-  const pick = useCallback((id: string, chain = false) => {
+  const pick = useCallback((id: string, chain?: boolean) => {
     if (busy || writing.current) return;
     const target = byId.get(id);
     if (!target) return;
@@ -84,7 +95,7 @@ export function Review(props: ReviewProps) {
     setSwitchingStar(isHop);
     setHoveredCompanionId(undefined);
     setExpanded(false);
-    if (!isHop) setContinuous(chain);
+    if (!isHop && chain !== undefined) setContinuous(chain);
     setSelectedId(id);
     play("pick", order.indexOf(id));
     props.onRead(target);
@@ -112,7 +123,9 @@ export function Review(props: ReviewProps) {
     writing.current = true;
     try {
       if (!await props.onDecision(id, choice)) return;
-      const next = continuous ? pending.find(other => other !== id) : undefined;
+      const siblings = clusterSiblings.get(id) ?? [];
+      const nextInConstellation = siblings.find(other => other !== id && byId.get(other)?.decision === null);
+      const next = continuous ? (nextInConstellation ?? pending.find(other => other !== id)) : undefined;
       setHistory(prev => [...prev, id]);
       setDirection(choice === "keep" ? 1 : -1);
       setExpanded(false);
@@ -176,6 +189,7 @@ export function Review(props: ReviewProps) {
         advancing={!!selected && (direction !== 0 || switchingStar)}
         login={login}
         dustBrightness={props.dustBrightness}
+        constellationMode={props.constellationMode}
         hoveredCompanionId={hoveredCompanionId}
         onHoverCompanion={setHoveredCompanionId}
         onPick={pick}
