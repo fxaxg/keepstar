@@ -180,6 +180,10 @@
     "syncError": "Unable to sync your stars",
     "retryHint": "Check your connection and GitHub access, then try again.",
     "saveError": "Unable to save your choice. Try again.",
-    "progress": "Reviewed"
+    "progress": "Reviewed",
+    "zoomControls": "Sky zoom controls",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset view"
   }
 }

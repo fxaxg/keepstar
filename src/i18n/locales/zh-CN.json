@@ -180,6 +180,10 @@
     "syncError": "暂时没能同步星空",
     "retryHint": "检查网络连接或账号授权，再试一次。",
     "saveError": "暂时无法保存选择，请再试一次。",
-    "progress": "总进度"
+    "progress": "总进度",
+    "zoomControls": "星空缩放控制",
+    "zoomIn": "放大星空",
+    "zoomOut": "缩小星空",
+    "zoomReset": "还原视角"
   }
 }

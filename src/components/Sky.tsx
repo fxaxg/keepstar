@@ -1,10 +1,35 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
 import { starStatus } from "../lib/deck";
 import { layoutStars, type StarInput, type StarPoint } from "../lib/sky";
 import type { ConstellationMode, RepoRecord } from "../types";
 import { Moon } from "./Moon";
 import "./sky.css";
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4;
+const ZOOM_STEP = 1.35;
+const FOCUS_MIN_SCALE = 0.6;
+const FOCUS_MAX_SCALE = 2.4;
+
+interface SkyView {
+  zoom: number;
+  tx: number;
+  ty: number;
+}
+
+function clampView(zoom: number, tx: number, ty: number, width: number, height: number): SkyView {
+  const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+  if (z <= 1.001 || !width || !height) return { zoom: 1, tx: 0, ty: 0 };
+  const minTx = width * (1 - z);
+  const minTy = height * (1 - z);
+  return {
+    zoom: z,
+    tx: Math.max(minTx, Math.min(0, tx)),
+    ty: Math.max(minTy, Math.min(0, ty)),
+  };
+}
 
 // A stable, normalized sky lets a repo keep its place between renders.
 function coords(id: string) {
@@ -192,10 +217,20 @@ export function Sky({
 }: SkyProps) {
   const { t } = useI18n();
   const sky = useRef<HTMLDivElement>(null);
+  const constellationRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number>();
   const [threadTip, setThreadTip] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
   const [cameraMoving, setCameraMoving] = useState(false);
+  const [view, setView] = useState<SkyView>({ zoom: 1, tx: 0, ty: 0 });
+  const [focusScale, setFocusScale] = useState(1);
+  const [interacting, setInteracting] = useState(false);
+  const [panning, setPanning] = useState(false);
+
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const wheelTimerRef = useRef(0);
+  const suppressClickRef = useRef(false);
 
   useLayoutEffect(() => {
     const el = sky.current!;
@@ -208,12 +243,21 @@ export function Sky({
 
   useEffect(() => {
     setThreadTip(null);
+    setFocusScale(1);
+    setInteracting(false);
+    setPanning(false);
     setCameraMoving(true);
     const timer = window.setTimeout(() => setCameraMoving(false), advancing ? 380 : 700);
     return () => clearTimeout(timer);
   }, [selected?.nameWithOwner, advancing]);
 
+  useEffect(() => () => clearTimeout(wheelTimerRef.current), []);
+
   const { width, height } = bounds;
+
+  useEffect(() => {
+    setView(prev => clampView(prev.zoom, prev.tx, prev.ty, width, height));
+  }, [width, height]);
   const loginLower = login?.toLowerCase() ?? "";
   const layoutKey = useMemo(
     () => repos.map(r => `${r.nameWithOwner}:${r.starredAt}:${r.stargazerCount}:${r.prs.length}:${r.issues.length}:${r.fork ? 1 : 0}`).join("|") + "|" + loginLower,
@@ -243,6 +287,17 @@ export function Sky({
   const point = index != null && (selected || !repos[index]?.decision) ? points[index] : undefined;
   const repo = point && index != null ? repos[index] : undefined;
   const activeCluster = point ? clusters[point.clusterId] : undefined;
+
+  useEffect(() => {
+    const root = constellationRef.current;
+    if (!root) return;
+    const prev = root.querySelector(".project-star.selected-star");
+    if (prev) prev.classList.remove("selected-star");
+    if (selected && index != null) {
+      const el = root.querySelector(`.project-star[data-index="${index}"]`);
+      if (el) el.classList.add("selected-star");
+    }
+  }, [selected, index, points]);
 
   const related = useMemo(() => {
     if (!activeCluster || index == null) return [];
@@ -323,23 +378,163 @@ export function Sky({
     return baseZoom;
   }, [selected, point, width, height, isDesktopSplit, activeCluster]);
 
-  function camera(layer: "dust" | "stars") {
-    if (!selected || !point || !width || !height) return "translate3d(0px,0px,0px) scale(1)";
-    const zoom = layer === "dust" ? 1.3 : starZoom;
-    const hasCluster = Boolean(activeCluster && activeCluster.memberIndices.length > 1 && isDesktopSplit);
-    const focusX = hasCluster && activeCluster ? point.x * .62 + activeCluster.centerX * .38 : point.x;
-    const focusY = hasCluster && activeCluster ? point.y * .62 + activeCluster.centerY * .38 : point.y;
-
-    let targetX = width * .5;
-    let targetY = height * .145;
-    if (isDesktopSplit) {
-      const cardW = Math.min(462, width * .44);
-      const rightGap = Math.max(28, Math.min(220, width * .12));
-      const openW = Math.max(260, width - cardW - rightGap);
-      targetX = openW * .56;
-      targetY = height * .46;
+  const zoomAt = useCallback((nextZoom: number, cx: number, cy: number, instant = false) => {
+    if (!width || !height) return;
+    if (instant) {
+      setInteracting(true);
+      clearTimeout(wheelTimerRef.current);
+      wheelTimerRef.current = window.setTimeout(() => setInteracting(false), 140);
+    } else {
+      clearTimeout(wheelTimerRef.current);
+      setInteracting(false);
     }
-    return `translate3d(${targetX - focusX * zoom}px,${targetY - focusY * zoom}px,0) scale(${zoom})`;
+    setView(prev => {
+      const clampedZ = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+      if (clampedZ <= 1.001) return { zoom: 1, tx: 0, ty: 0 };
+      const wx = (cx - prev.tx) / prev.zoom;
+      const wy = (cy - prev.ty) / prev.zoom;
+      return clampView(clampedZ, cx - wx * clampedZ, cy - wy * clampedZ, width, height);
+    });
+  }, [width, height]);
+
+  const adjustFocusScale = useCallback((nextScale: number, instant = false) => {
+    if (instant) {
+      setInteracting(true);
+      clearTimeout(wheelTimerRef.current);
+      wheelTimerRef.current = window.setTimeout(() => setInteracting(false), 140);
+    } else {
+      clearTimeout(wheelTimerRef.current);
+      setInteracting(false);
+    }
+    setFocusScale(Math.max(FOCUS_MIN_SCALE, Math.min(FOCUS_MAX_SCALE, nextScale)));
+  }, []);
+
+  const resetZoom = useCallback(() => {
+    clearTimeout(wheelTimerRef.current);
+    setInteracting(false);
+    setPanning(false);
+    if (selected) {
+      setFocusScale(1);
+    } else {
+      setView({ zoom: 1, tx: 0, ty: 0 });
+    }
+  }, [selected]);
+
+  const zoomIn = useCallback(() => {
+    if (selected) {
+      adjustFocusScale(focusScale * ZOOM_STEP, false);
+    } else {
+      zoomAt(viewRef.current.zoom * ZOOM_STEP, width * 0.5, height * 0.5, false);
+    }
+  }, [selected, focusScale, adjustFocusScale, zoomAt, width, height]);
+
+  const zoomOut = useCallback(() => {
+    if (selected) {
+      adjustFocusScale(focusScale / ZOOM_STEP, false);
+    } else {
+      zoomAt(viewRef.current.zoom / ZOOM_STEP, width * 0.5, height * 0.5, false);
+    }
+  }, [selected, focusScale, adjustFocusScale, zoomAt, width, height]);
+
+  useEffect(() => {
+    if (!repos.length || !width || !height) return;
+    const onWheel = (e: WheelEvent) => {
+      if (document.querySelector("dialog[open]")) return;
+      const target = e.target as Element | null;
+      if (target?.closest(".memory-card, .dust-popover, .audio-popover, .center-card, .drawer, .modal-box")) return;
+      const rect = sky.current?.getBoundingClientRect();
+      if (!rect) return;
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      if (mx < 0 || mx > rect.width || my < 0 || my > rect.height) return;
+
+      e.preventDefault();
+      const rawFactor = Math.exp(-e.deltaY * 0.0016);
+      const factor = Math.max(0.75, Math.min(1.33, rawFactor));
+      if (selected) {
+        setInteracting(true);
+        clearTimeout(wheelTimerRef.current);
+        wheelTimerRef.current = window.setTimeout(() => setInteracting(false), 140);
+        setFocusScale(prev => Math.max(FOCUS_MIN_SCALE, Math.min(FOCUS_MAX_SCALE, prev * factor)));
+      } else {
+        zoomAt(viewRef.current.zoom * factor, mx, my, true);
+      }
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [repos.length, width, height, selected, zoomAt]);
+
+  function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (selected || e.button !== 0 || viewRef.current.zoom <= 1.001) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const originTx = viewRef.current.tx;
+    const originTy = viewRef.current.ty;
+    const activeZoom = viewRef.current.zoom;
+    let moved = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) > 4) {
+        moved = true;
+        setPanning(true);
+        setInteracting(true);
+        setHover(undefined);
+      }
+      if (moved) {
+        setView(clampView(activeZoom, originTx + dx, originTy + dy, width, height));
+      }
+    };
+
+    const onEnd = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      if (moved) {
+        suppressClickRef.current = true;
+        requestAnimationFrame(() => { suppressClickRef.current = false; });
+        setPanning(false);
+        setInteracting(false);
+      }
+    };
+
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+  }
+
+  const effectiveStarZoom = selected ? starZoom * focusScale : view.zoom;
+
+  function camera(layer: "dust" | "stars") {
+    if (!width || !height) return "translate3d(0px,0px,0px) scale(1)";
+    if (selected && point) {
+      const zoom = layer === "dust" ? 1 + (effectiveStarZoom - 1) * 0.28 : effectiveStarZoom;
+      const hasCluster = Boolean(activeCluster && activeCluster.memberIndices.length > 1 && isDesktopSplit);
+      const focusX = hasCluster && activeCluster ? point.x * .62 + activeCluster.centerX * .38 : point.x;
+      const focusY = hasCluster && activeCluster ? point.y * .62 + activeCluster.centerY * .38 : point.y;
+
+      let targetX = width * .5;
+      let targetY = height * .145;
+      if (isDesktopSplit) {
+        const cardW = Math.min(462, width * .44);
+        const rightGap = Math.max(28, Math.min(220, width * .12));
+        const openW = Math.max(260, width - cardW - rightGap);
+        targetX = openW * .56;
+        targetY = height * .46;
+      }
+      return `translate3d(${targetX - focusX * zoom}px,${targetY - focusY * zoom}px,0) scale(${zoom})`;
+    }
+    if (view.zoom <= 1.001) return "translate3d(0px,0px,0px) scale(1)";
+    if (layer === "dust") {
+      const dustZoom = 1 + (view.zoom - 1) * 0.35;
+      const txRatio = view.tx / (width * (1 - view.zoom));
+      const tyRatio = view.ty / (height * (1 - view.zoom));
+      const dustTx = txRatio * width * (1 - dustZoom);
+      const dustTy = tyRatio * height * (1 - dustZoom);
+      return `translate3d(${dustTx}px,${dustTy}px,0) scale(${dustZoom})`;
+    }
+    return `translate3d(${view.tx}px,${view.ty}px,0) scale(${view.zoom})`;
   }
 
   function starAt(target: EventTarget) {
@@ -349,35 +544,44 @@ export function Sky({
 
   const gaze = point && width ? (isDesktopSplit && selected ? -0.35 : point.x * 2 / width - 1) : 0;
   const selectedStatus = selected ? starStatus(selected) : "";
-  const scaleInv = 1 / Math.max(1, starZoom);
+  const scaleInv = 1 / Math.max(1, effectiveStarZoom);
+  const isZoomedOutView = !selected && view.zoom > 1.001;
+  const canZoomOut = selected ? focusScale > FOCUS_MIN_SCALE + 0.01 : view.zoom > MIN_ZOOM + 0.01;
+  const canZoomIn = selected ? focusScale < FOCUS_MAX_SCALE - 0.01 : view.zoom < MAX_ZOOM - 0.01;
+  const canResetZoom = selected ? Math.abs(focusScale - 1) > 0.01 : view.zoom > 1.001;
+  const zoomPercent = Math.round((selected ? focusScale : view.zoom) * 100);
+  const labelScreenX = point ? point.x * view.zoom + view.tx : 0;
+  const labelScreenY = point ? point.y * view.zoom + view.ty : 0;
 
   return (
     <>
       <div ref={sky} className="night" aria-hidden="true">
         <div
-          className={`sky-depth${advancing ? " advancing" : ""}${cameraMoving ? " moving" : ""}`}
+          className={`sky-depth${advancing ? " advancing" : ""}${cameraMoving ? " moving" : ""}${interacting ? " interacting" : ""}`}
           style={{ transform: camera("dust") }}
         >
-          <Dust width={width} height={height} brightness={dustBrightness} paused={cameraMoving} />
+          <Dust width={width} height={height} brightness={dustBrightness} paused={cameraMoving || interacting} />
           <i className="meteor" /><i className="meteor second" />
         </div>
       </div>
       <div
-        className={`constellation${advancing ? " advancing" : ""}${selected ? " focused" : ""}${cameraMoving ? " moving" : ""}`}
+        ref={constellationRef}
+        className={`constellation${advancing ? " advancing" : ""}${selected ? " focused" : ""}${cameraMoving ? " moving" : ""}${interacting ? " interacting" : ""}${isZoomedOutView ? " zoomed" : ""}${panning ? " panning" : ""}`}
         style={{ transform: camera("stars") }}
-        onPointerOver={e => { if (!selected) setHover(starAt(e.target)); }}
+        onPointerDown={handlePointerDown}
+        onPointerOver={e => { if (!selected && !panning) setHover(starAt(e.target)); }}
         onPointerLeave={() => { if (!selected) setHover(undefined); }}
         onFocus={e => { if (!selected) setHover(starAt(e.target)); }}
         onBlur={() => { if (!selected) setHover(undefined); }}
         onClick={e => {
-          if (selected) return;
+          if (selected || suppressClickRef.current) return;
           let i = starAt(e.target);
           if (i === undefined && e.currentTarget === e.target) {
             // Small stars in dense skies should still be easy to tap.
             const rect = e.currentTarget.getBoundingClientRect();
             const x = (e.clientX - rect.left) * width / rect.width;
             const y = (e.clientY - rect.top) * height / rect.height;
-            let radius = 22;
+            let radius = 22 / Math.max(1, view.zoom);
             points.forEach((p, j) => {
               const distance = Math.hypot(p.x - x, p.y - y);
               if (distance < radius && !repos[j].decision) {
@@ -530,12 +734,63 @@ export function Sky({
           {threadTip.name}
         </span>
       )}
-      {repo && point && !selected && (
-        <span className="star-label" style={{ top: point.y + 25, left: Math.max(150, Math.min(width - 150, point.x)) }}>
+      {repo && point && !selected && !panning && (
+        <span
+          className="star-label"
+          style={{
+            top: Math.max(64, Math.min(height - 54, labelScreenY + 25)),
+            left: Math.max(150, Math.min(width - 150, labelScreenX)),
+          }}
+        >
           {repo.nameWithOwner} · {t("sky." + starStatus(repo))}
         </span>
       )}
       <Moon gaze={gaze} onPet={onPet} />
+      {repos.length > 0 && (
+        <div className="sky-zoom-controls" role="group" aria-label={t("sky.zoomControls")}>
+          <button
+            type="button"
+            className="sky-zoom-btn"
+            onClick={zoomOut}
+            disabled={!canZoomOut}
+            aria-label={t("sky.zoomOut")}
+            title={t("sky.zoomOut")}
+          >
+            <Minus />
+          </button>
+          <button
+            type="button"
+            className="sky-zoom-readout"
+            onClick={resetZoom}
+            disabled={!canResetZoom}
+            aria-label={t("sky.zoomReset")}
+            title={canResetZoom ? t("sky.zoomReset") : undefined}
+          >
+            {zoomPercent}%
+          </button>
+          <button
+            type="button"
+            className="sky-zoom-btn"
+            onClick={zoomIn}
+            disabled={!canZoomIn}
+            aria-label={t("sky.zoomIn")}
+            title={t("sky.zoomIn")}
+          >
+            <Plus />
+          </button>
+          <span className="sky-zoom-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className="sky-zoom-btn reset"
+            onClick={resetZoom}
+            disabled={!canResetZoom}
+            aria-label={t("sky.zoomReset")}
+            title={t("sky.zoomReset")}
+          >
+            <RotateCcw />
+          </button>
+        </div>
+      )}
     </>
   );
 }
