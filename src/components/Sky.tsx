@@ -190,6 +190,7 @@ export function Sky({
   const { t } = useI18n();
   const sky = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number>();
+  const [threadTip, setThreadTip] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
   const [cameraMoving, setCameraMoving] = useState(false);
 
@@ -203,6 +204,7 @@ export function Sky({
   }, []);
 
   useEffect(() => {
+    setThreadTip(null);
     setCameraMoving(true);
     const timer = window.setTimeout(() => setCameraMoving(false), advancing ? 380 : 700);
     return () => clearTimeout(timer);
@@ -256,9 +258,9 @@ export function Sky({
     let targetY = height * .145;
     if (isDesktopSplit) {
       const cardW = Math.min(462, width * .44);
-      const rightGap = Math.max(24, Math.min(76, width * .05));
-      const openW = Math.max(240, width - cardW - rightGap);
-      targetX = openW * .52;
+      const rightGap = Math.max(28, Math.min(220, width * .12));
+      const openW = Math.max(260, width - cardW - rightGap);
+      targetX = openW * .56;
       targetY = height * .46;
     }
     return `translate3d(${targetX - point.x * zoom}px,${targetY - point.y * zoom}px,0) scale(${zoom})`;
@@ -315,18 +317,47 @@ export function Sky({
       >
         <Field repos={repos} points={points} width={width} login={login} />
         {point && (
-          <svg className="threads" width="100%" height="100%" aria-hidden="true">
+          <svg className="threads" width="100%" height="100%" aria-hidden={!selected}>
             {related.map(item => {
-              const active = hoveredCompanionId === item.repo.nameWithOwner;
+              const id = item.repo.nameWithOwner;
+              const active = hoveredCompanionId === id;
               return (
-                <line
-                  key={item.repo.nameWithOwner}
-                  className={active ? "active" : undefined}
-                  x1={point.x}
-                  y1={point.y}
-                  x2={item.point.x}
-                  y2={item.point.y}
-                />
+                <g key={id}>
+                  <line
+                    className={active ? "active" : undefined}
+                    x1={point.x}
+                    y1={point.y}
+                    x2={item.point.x}
+                    y2={item.point.y}
+                  />
+                  {selected && (
+                    <line
+                      className="thread-hit"
+                      x1={point.x}
+                      y1={point.y}
+                      x2={item.point.x}
+                      y2={item.point.y}
+                      strokeWidth={16 * scaleInv}
+                      onPointerEnter={e => {
+                        onHoverCompanion?.(id);
+                        setThreadTip({ id, name: item.repo.name, x: e.clientX, y: e.clientY });
+                      }}
+                      onPointerMove={e => {
+                        setThreadTip({ id, name: item.repo.name, x: e.clientX, y: e.clientY });
+                      }}
+                      onPointerLeave={() => {
+                        setThreadTip(prev => (prev?.id === id ? null : prev));
+                        onHoverCompanion?.(undefined);
+                      }}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setThreadTip(null);
+                        onHoverCompanion?.(undefined);
+                        onPick(id);
+                      }}
+                    />
+                  )}
+                </g>
               );
             })}
             <circle cx={point.x} cy={point.y} r={point.size / 2 + 6} fill="none" />
@@ -383,6 +414,17 @@ export function Sky({
           </>
         )}
       </div>
+      {selected && threadTip && (
+        <span
+          className="thread-tooltip"
+          style={{
+            left: Math.max(90, Math.min(width - 90, threadTip.x)),
+            top: Math.max(54, threadTip.y - 16),
+          }}
+        >
+          {threadTip.name}
+        </span>
+      )}
       {repo && point && !selected && (
         <span className="star-label" style={{ top: point.y + 25, left: Math.max(150, Math.min(width - 150, point.x)) }}>
           {repo.nameWithOwner} · {t("sky." + starStatus(repo))}

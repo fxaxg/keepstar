@@ -43,7 +43,29 @@
 }
 .threads { stroke: #fff4c68a; stroke-width: 1; }
 .threads line { animation: fade-in .4s ease; transition: stroke .22s, stroke-width .22s; }
-.threads line.active { stroke: #ffe99e; stroke-width: 1.8; }
+.threads line.active { stroke: #ffe99e; stroke-width: 1.8; filter: drop-shadow(0 0 4px #ffe49c99); }
+.threads line.thread-hit {
+  stroke: transparent;
+  pointer-events: stroke;
+  cursor: pointer;
+  animation: none;
+}
+.thread-tooltip {
+  position: fixed;
+  translate: -50% -100%;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #fff6df;
+  background: rgba(16, 27, 58, 0.92);
+  border: 1px solid rgba(255, 232, 168, 0.55);
+  box-shadow: 0 8px 22px rgba(4, 10, 30, 0.55);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  z-index: 6;
+  white-space: nowrap;
+}
 
 .active { --tone: #aaedff; }
 .quiet { --tone: #ffda89; }

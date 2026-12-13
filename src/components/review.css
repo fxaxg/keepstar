@@ -1,7 +1,7 @@
 .review-stage {
   position: absolute;
   z-index: 4;
-  right: clamp(24px, 5vw, 76px);
+  right: clamp(28px, 12vw, 220px);
   top: max(64px, 7vh);
   width: min(462px, 44vw);
   pointer-events: none;
