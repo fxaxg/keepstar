@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Sky3DSceneData, StarVisual } from "./types";
+import { matchesStarFilter, type Sky3DSceneData, type StarVisual } from "./types";
 
 export class ConstellationLinesLayer {
   public readonly root = new THREE.Group();
@@ -34,7 +34,17 @@ export class ConstellationLinesLayer {
         const va = visuals[e.a];
         const vb = visuals[e.b];
         if (!ra || !rb || !va || !vb) continue;
-        if (ra.decision === "unstarred" || rb.decision === "unstarred") continue;
+        if (
+          ra.decision === "unstarred" ||
+          rb.decision === "unstarred" ||
+          ra.decision === "farewell" ||
+          rb.decision === "farewell"
+        ) {
+          continue;
+        }
+        if (!selectedId && data.filter && (!matchesStarFilter(va, data.filter) || !matchesStarFilter(vb, data.filter))) {
+          continue;
+        }
         if (!selectedId && isCurrentCluster && (ra.decision || rb.decision)) continue;
 
         const pa = va.basePos;

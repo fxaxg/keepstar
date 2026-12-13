@@ -3,7 +3,7 @@ import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
 import { layoutStars, type StarInput } from "../lib/sky";
 import { Sky3DEngine, type HudSnapshot } from "../lib/sky3d";
-import type { ConstellationMode, RepoRecord } from "../types";
+import type { ConstellationMode, RepoRecord, SkyFilter } from "../types";
 import { Moon } from "./Moon";
 import "./sky.css";
 
@@ -14,6 +14,7 @@ interface SkyProps {
   login?: string | null;
   dustBrightness?: number;
   constellationMode?: ConstellationMode;
+  filter?: SkyFilter;
   hoveredCompanionId?: string;
   onHoverCompanion?: (id: string | undefined) => void;
   onPick: (id: string) => void;
@@ -40,6 +41,7 @@ export function Sky({
   login,
   dustBrightness = 1.6,
   constellationMode = "always",
+  filter = null,
   hoveredCompanionId,
   onHoverCompanion,
   onPick,
@@ -124,9 +126,10 @@ export function Sky({
       login,
       dustBrightness,
       constellationMode,
+      filter,
       advancing,
     });
-  }, [repos, points, clusters, selected?.nameWithOwner, hoveredCompanionId, login, dustBrightness, constellationMode, advancing]);
+  }, [repos, points, clusters, selected?.nameWithOwner, hoveredCompanionId, login, dustBrightness, constellationMode, filter, advancing]);
 
   // Mouse wheel zoom (centered at pointer)
   useEffect(() => {

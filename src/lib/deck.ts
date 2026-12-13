@@ -246,7 +246,12 @@ export function toCardView(
 
   const companions = starredDt
     ? allRepos
-        .filter((o) => o.nameWithOwner !== repo.nameWithOwner && o.decision !== "unstarred")
+        .filter(
+          (o) =>
+            o.nameWithOwner !== repo.nameWithOwner &&
+            o.decision !== "unstarred" &&
+            o.decision !== "farewell"
+        )
         .map((o) => {
           const odt = parseDate(o.starredAt);
           const diff = odt ? Math.abs(odt.getTime() - starredDt.getTime()) : Infinity;

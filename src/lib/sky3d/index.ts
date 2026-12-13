@@ -14,6 +14,7 @@ import { StarFieldLayer } from "./stars";
 import {
   FOCUS_MAX_SCALE,
   FOCUS_MIN_SCALE,
+  matchesStarFilter,
   MAX_ZOOM,
   MIN_ZOOM,
   type HudSnapshot,
@@ -270,8 +271,15 @@ export class Sky3DEngine {
     for (const v of visuals) {
       if (!v.group.visible) continue;
       if (allowedSet) {
-        if (v.index === selIdx || !allowedSet.has(v.index) || v.repo.decision === "unstarred") continue;
-      } else if (v.repo.decision) {
+        if (
+          v.index === selIdx ||
+          !allowedSet.has(v.index) ||
+          v.repo.decision === "unstarred" ||
+          v.repo.decision === "farewell"
+        ) {
+          continue;
+        }
+      } else if (v.repo.decision || !matchesStarFilter(v, this.data.filter)) {
         continue;
       }
       selectableMeshes.push(v.starMesh);
@@ -289,8 +297,15 @@ export class Sky3DEngine {
     for (const v of visuals) {
       if (!v.group.visible) continue;
       if (allowedSet) {
-        if (v.index === selIdx || !allowedSet.has(v.index) || v.repo.decision === "unstarred") continue;
-      } else if (v.repo.decision) {
+        if (
+          v.index === selIdx ||
+          !allowedSet.has(v.index) ||
+          v.repo.decision === "unstarred" ||
+          v.repo.decision === "farewell"
+        ) {
+          continue;
+        }
+      } else if (v.repo.decision || !matchesStarFilter(v, this.data.filter)) {
         continue;
       }
       tmp.copy(v.group.position).project(camera);
@@ -344,7 +359,7 @@ export class Sky3DEngine {
         let count = 0;
         for (const m of cluster.memberIndices) {
           const mv = visuals[m];
-          if (!mv || mv.repo.decision === "unstarred") continue;
+          if (!mv || mv.repo.decision === "unstarred" || mv.repo.decision === "farewell") continue;
           const p = project(mv.group.position);
           if (p.visible) {
             sumX += p.x;
@@ -441,6 +456,7 @@ export class Sky3DEngine {
       hoveredIndex: this.hoveredIndex,
       hoveredCompanionId: this.data.hoveredCompanionId,
       activeMembers,
+      filter: this.data.filter,
       reducedMotion: this.reducedMotion,
     });
 

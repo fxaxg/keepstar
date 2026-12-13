@@ -95,6 +95,8 @@ export interface AiConfig {
 
 export type ConstellationMode = "focus" | "always" | "off";
 
+export type SkyFilter = "active" | "quiet" | "archived" | "unknown" | "own" | "pr" | null;
+
 export interface AudioSettings {
   ambient: boolean;
   ambientVolume: number;

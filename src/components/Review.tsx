@@ -5,12 +5,13 @@ import { ArrowLeft, ArrowRight, Layers, RotateCcw, Sparkles, Star, Undo2, X } fr
 import { useI18n } from "../i18n";
 import { reviewOrder, starStatus, toCardView } from "../lib/deck";
 import { groupWeeklyConstellations } from "../lib/sky";
-import type { ConstellationMode, RepoRecord } from "../types";
+import type { ConstellationMode, RepoRecord, SkyFilter } from "../types";
 import type { Play } from "./Ambience";
 import { GithubIcon } from "./Brand";
 import { Landing } from "./Landing";
 import { MemoryCard } from "./MemoryCard";
 import { Sky } from "./Sky";
+import { StarGlyph } from "./StarGlyph";
 
 type Decision = "keep" | "farewell";
 
@@ -41,6 +42,7 @@ export function Review(props: ReviewProps) {
   const reduced = useReducedMotion();
   const [order] = useState(() => guest ? repos.map(r => r.nameWithOwner) : reviewOrder(repos));
   const [selectedId, setSelectedId] = useState<string>();
+  const [skyFilter, setSkyFilter] = useState<SkyFilter>(null);
   const [hoveredCompanionId, setHoveredCompanionId] = useState<string>();
   const [history, setHistory] = useState<string[]>([]);
   const [continuous, setContinuous] = useState(true);
@@ -60,6 +62,47 @@ export function Review(props: ReviewProps) {
     return map;
   }, [repos]);
   const pending = useMemo(() => order.filter(id => byId.get(id)?.decision === null), [byId, order]);
+  const loginLower = login?.toLowerCase() ?? "";
+  const matchesFilter = useCallback(
+    (repo: RepoRecord, filter: SkyFilter) => {
+      if (!filter) return true;
+      const isOwn = Boolean(loginLower) && repo.owner.toLowerCase() === loginLower;
+      if (filter === "own") return isOwn;
+      if (filter === "pr") return !isOwn && repo.prs.length > 0;
+      return starStatus(repo) === filter;
+    },
+    [loginLower]
+  );
+  const activePool = useMemo(() => {
+    if (!skyFilter) return pending;
+    const filtered = pending.filter(id => {
+      const r = byId.get(id);
+      return r ? matchesFilter(r, skyFilter) : false;
+    });
+    return filtered.length ? filtered : pending;
+  }, [pending, skyFilter, byId, matchesFilter]);
+  const filterCounts = useMemo(() => {
+    const counts: Record<Exclude<SkyFilter, null>, number> = {
+      active: 0,
+      quiet: 0,
+      archived: 0,
+      unknown: 0,
+      own: 0,
+      pr: 0,
+    };
+    const now = new Date();
+    for (const r of repos) {
+      if (r.decision === "unstarred" || r.decision === "farewell") continue;
+      counts[starStatus(r, now)]++;
+      const isOwn = Boolean(loginLower) && r.owner.toLowerCase() === loginLower;
+      if (isOwn) counts.own++;
+      else if (r.prs.length > 0) counts.pr++;
+    }
+    return counts;
+  }, [repos, loginLower]);
+  const toggleFilter = (next: Exclude<SkyFilter, null>) => {
+    setSkyFilter(prev => (prev === next ? null : next));
+  };
   const selected = selectedId ? byId.get(selectedId) : undefined;
   const card = useMemo(() => selected && toCardView(selected, repos, login ?? "", locale),
     [selected, repos, login, locale]);
@@ -88,7 +131,7 @@ export function Review(props: ReviewProps) {
   const pick = useCallback((id: string, chain?: boolean) => {
     if (busy || writing.current) return;
     const target = byId.get(id);
-    if (!target) return;
+    if (!target || target.decision === "farewell" || target.decision === "unstarred") return;
     if (home) onDemo();
     const isHop = Boolean(selectedId && selectedId !== id);
     setDirection(0);
@@ -124,8 +167,12 @@ export function Review(props: ReviewProps) {
     try {
       if (!await props.onDecision(id, choice)) return;
       const siblings = clusterSiblings.get(id) ?? [];
-      const nextInConstellation = siblings.find(other => other !== id && byId.get(other)?.decision === null);
-      const next = continuous ? (nextInConstellation ?? pending.find(other => other !== id)) : undefined;
+      const nextInConstellation = siblings.find(other => {
+        if (other === id) return false;
+        const r = byId.get(other);
+        return r?.decision === null && matchesFilter(r, skyFilter);
+      });
+      const next = continuous ? (nextInConstellation ?? activePool.find(other => other !== id)) : undefined;
       setHistory(prev => [...prev, id]);
       setDirection(choice === "keep" ? 1 : -1);
       setExpanded(false);
@@ -190,6 +237,7 @@ export function Review(props: ReviewProps) {
         login={login}
         dustBrightness={props.dustBrightness}
         constellationMode={props.constellationMode}
+        filter={skyFilter}
         hoveredCompanionId={hoveredCompanionId}
         onHoverCompanion={setHoveredCompanionId}
         onPick={pick}
@@ -219,10 +267,10 @@ export function Review(props: ReviewProps) {
               <p>{t(guest ? "sky.demoHint" : "sky.hint", { remaining: pending.length })}</p>
               <div className="hero-actions">
                 {last && undoButton}
-                <button className="action warm" onClick={() => pick(pending[Math.floor(Math.random() * pending.length)])}>
+                <button className="action warm" onClick={() => pick(activePool[Math.floor(Math.random() * activePool.length)])}>
                   <Sparkles size={18} />{t("sky.pick")}
                 </button>
-                <button className="action" onClick={() => pick(pending[0], true)}>
+                <button className="action" onClick={() => pick(activePool[0], true)}>
                   <Layers size={18} />{t("sky.chain")}
                 </button>
               </div>
@@ -230,10 +278,37 @@ export function Review(props: ReviewProps) {
           )}
         </section>
       )}
-      {!home && !selected && <div className="legend">
+      {!home && !selected && <div className="legend" role="group" aria-label={t("landing.starAtlasTitle")}>
         {(["active", "quiet", "archived", "unknown"] as const).map(s =>
-          (s !== "unknown" || repos.some(r => starStatus(r) === s)) &&
-          <span key={s} className={s}><i />{t("sky." + s)}</span>)}
+          (s !== "unknown" || filterCounts.unknown > 0) && (
+            <button
+              key={s}
+              type="button"
+              className={`legend-btn${skyFilter === s ? " active" : ""}`}
+              aria-pressed={skyFilter === s}
+              disabled={filterCounts[s] === 0 && skyFilter !== s}
+              onClick={() => toggleFilter(s)}
+            >
+              <StarGlyph tone={s} className="legend-glyph" />
+              <span>{t("sky." + s)}</span>
+              <em className="legend-count">{filterCounts[s]}</em>
+            </button>
+          ))}
+        <span className="legend-sep" aria-hidden="true" />
+        {(["own", "pr"] as const).map(kind => (
+          <button
+            key={kind}
+            type="button"
+            className={`legend-btn${skyFilter === kind ? " active" : ""}`}
+            aria-pressed={skyFilter === kind}
+            disabled={filterCounts[kind] === 0 && skyFilter !== kind}
+            onClick={() => toggleFilter(kind)}
+          >
+            <StarGlyph tone="active" variant={kind} className="legend-glyph wide" />
+            <span>{t(kind === "own" ? "sky.ownStar" : "sky.prStar")}</span>
+            <em className="legend-count">{filterCounts[kind]}</em>
+          </button>
+        ))}
       </div>}
       <div className="review-stage" ref={stage} tabIndex={-1} aria-live="polite">
         {card && <div className="review-bar">

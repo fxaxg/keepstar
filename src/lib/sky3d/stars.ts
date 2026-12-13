@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { starStatus } from "../deck";
-import { hashUnit, STATUS_STYLE, type Sky3DSceneData, type StarVisual } from "./types";
+import { hashUnit, matchesStarFilter, STATUS_STYLE, type Sky3DSceneData, type StarVisual } from "./types";
+import type { SkyFilter } from "../../types";
 
 export interface StarFieldResources {
   starGeometry: THREE.ExtrudeGeometry;
@@ -188,9 +189,10 @@ export class StarFieldLayer {
     hoveredIndex?: number;
     hoveredCompanionId?: string;
     activeMembers: Set<number> | null;
+    filter?: SkyFilter;
     reducedMotion: boolean;
   }) {
-    const { dt, t, height, camera, selIdx, hoveredIndex, hoveredCompanionId, activeMembers, reducedMotion } = params;
+    const { dt, t, height, camera, selIdx, hoveredIndex, hoveredCompanionId, activeMembers, filter, reducedMotion } = params;
 
     for (const v of this.visuals) {
       if (!v.group.visible) continue;
@@ -210,17 +212,36 @@ export class StarFieldLayer {
         );
         const s = v.baseScale * (1 - eased * 0.82);
         v.starMesh.scale.setScalar(Math.max(0.2, s));
+        const fade = Math.max(0, 1 - eased);
         const mat = v.starMesh.material as THREE.MeshPhysicalMaterial;
-        mat.opacity = Math.max(0, 1 - eased);
-        (v.glowSprite.material as THREE.SpriteMaterial).opacity = Math.max(0, (1 - eased) * 0.4);
+        mat.opacity = fade;
+        (v.glowSprite.material as THREE.SpriteMaterial).opacity = fade * 0.4;
+        if (v.ringPlane) (v.ringPlane.material as THREE.MeshBasicMaterial).opacity = fade * 0.6;
+        if (v.flareSprite) (v.flareSprite.material as THREE.SpriteMaterial).opacity = fade * 0.4;
+        if (v.fireflySprite) (v.fireflySprite.material as THREE.SpriteMaterial).opacity = fade * 0.6;
         continue;
       }
 
+      const matched = matchesStarFilter(v, filter);
       const targetOpacity =
-        selIdx != null ? (isSelected || isCompanion ? 1 : 0.2) : v.repo.decision ? 0.5 : 1;
+        selIdx != null
+          ? isSelected || isCompanion
+            ? 1
+            : 0.18
+          : filter
+            ? matched
+              ? v.repo.decision
+                ? 0.55
+                : 1
+              : 0.08
+            : v.repo.decision
+              ? 0.5
+              : 1;
       v.currentOpacity += (targetOpacity - v.currentOpacity) * Math.min(1, dt * 8);
 
-      const targetScale = v.baseScale * (isSelected ? 1.48 : isHovered ? 1.32 : isCompanion ? 1.12 : 1);
+      const targetScale =
+        v.baseScale *
+        (isSelected ? 1.48 : isHovered ? 1.32 : isCompanion ? 1.12 : filter && matched ? 1.14 : 1);
       const nextScale = THREE.MathUtils.lerp(v.starMesh.scale.x, targetScale, Math.min(1, dt * 10));
       v.starMesh.scale.setScalar(nextScale);
 

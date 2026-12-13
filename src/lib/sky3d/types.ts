@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { ConstellationCluster, StarPoint } from "../sky";
-import type { ConstellationMode, RepoRecord } from "../../types";
+import type { ConstellationMode, RepoRecord, SkyFilter } from "../../types";
 
 export const FOV_DEG = 42;
 export const DUST_COUNT = 1200;
@@ -40,6 +40,7 @@ export interface Sky3DSceneData {
   login?: string | null;
   dustBrightness: number;
   constellationMode: ConstellationMode;
+  filter?: SkyFilter;
   advancing?: boolean;
 }
 
@@ -69,6 +70,13 @@ export const STATUS_STYLE: Record<string, { color: number; emissive: number; glo
   archived: { color: 0xdcc0ff, emissive: 0x7a4cd9, glow: "#d8bbff" },
   unknown: { color: 0xf7f1de, emissive: 0x998e75, glow: "#fdfaea" },
 };
+
+export function matchesStarFilter(v: StarVisual, filter?: SkyFilter): boolean {
+  if (!filter) return true;
+  if (filter === "own") return v.isOwn;
+  if (filter === "pr") return v.hasPr;
+  return v.status === filter;
+}
 
 export function hashUnit(seed: number): number {
   let x = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b);

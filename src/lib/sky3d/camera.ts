@@ -139,7 +139,7 @@ export class SkyCameraRig {
         let count = 0;
         for (const m of cluster.memberIndices) {
           const mv = visuals[m];
-          if (mv && mv.repo.decision !== "unstarred") {
+          if (mv && mv.repo.decision !== "unstarred" && mv.repo.decision !== "farewell") {
             cAvg.add(mv.basePos);
             count++;
           }
@@ -149,7 +149,7 @@ export class SkyCameraRig {
           if (isDesktopSplit) center.lerp(cAvg, 0.32);
           for (const m of cluster.memberIndices) {
             const mv = visuals[m];
-            if (mv && mv.repo.decision !== "unstarred") {
+            if (mv && mv.repo.decision !== "unstarred" && mv.repo.decision !== "farewell") {
               maxRadius = Math.max(maxRadius, center.distanceTo(mv.basePos));
             }
           }
