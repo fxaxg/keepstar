@@ -155,7 +155,21 @@
     "demoInfo": "留存 {kept} 颗，待道别 {left} 颗。体验不会修改 GitHub。",
     "again": "再试一次",
     "soundOn": "关闭环境音",
-    "soundOff": "开启环境音"
+    "soundOff": "开启环境音",
+    "starAtlasTitle": "读懂星空里的每一颗星",
+    "starAtlasColors": "星星颜色 · 仓库活跃度",
+    "starDesc_active": "近一年仍有提交更新",
+    "starDesc_quiet": "超过一年未有新提交",
+    "starDesc_archived": "作者已将仓库设为归档",
+    "starDesc_unknown": "暂无最近更新时间记录",
+    "starAtlasBonds": "光环与状态 · 你的足迹",
+    "starBond_own": "暖金土星光环",
+    "starBondDesc_own": "你自己创建的仓库",
+    "starBond_pr": "星尘虚线轨道环",
+    "starBondDesc_pr": "你贡献过 PR 的仓库",
+    "starBond_kept": "静谧半透明",
+    "starBondDesc_kept": "已决定留存的星星",
+    "starAtlasSizeNote": "星体大小由项目 Star 数与你的参与度共同决定：参与过 Issue / Fork 或高星项目会更大更亮。"
   },
   "sky": {
     "cat": "摸摸小猫",
@@ -184,6 +198,8 @@
     "zoomControls": "星空缩放控制",
     "zoomIn": "放大星空",
     "zoomOut": "缩小星空",
-    "zoomReset": "还原视角"
+    "zoomReset": "还原视角",
+    "ownStar": "我创建的",
+    "prStar": "提过 PR"
   }
 }

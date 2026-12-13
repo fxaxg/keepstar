@@ -155,7 +155,21 @@
     "demoInfo": "{kept} kept, {left} set aside. Your GitHub stars are unchanged.",
     "again": "Try again",
     "soundOn": "Mute ambience",
-    "soundOff": "Play ambience"
+    "soundOff": "Play ambience",
+    "starAtlasTitle": "Reading the stars",
+    "starAtlasColors": "Star colors · Activity",
+    "starDesc_active": "Updated within the past year",
+    "starDesc_quiet": "No pushes for over a year",
+    "starDesc_archived": "Archived by the maintainer",
+    "starDesc_unknown": "No update timestamp available",
+    "starAtlasBonds": "Halos & states · Your footprints",
+    "starBond_own": "Golden Saturn halo",
+    "starBondDesc_own": "A repository you created",
+    "starBond_pr": "Stardust dashed orbit",
+    "starBondDesc_pr": "A repo you opened a PR on",
+    "starBond_kept": "Soft translucent star",
+    "starBondDesc_kept": "Marked as Keep",
+    "starAtlasSizeNote": "Star size reflects popularity and your personal bond — repos with higher star counts, issues, or forks shine larger."
   },
   "sky": {
     "cat": "Pet the cat",
@@ -184,6 +198,8 @@
     "zoomControls": "Sky zoom controls",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "zoomReset": "Reset view"
+    "zoomReset": "Reset view",
+    "ownStar": "Created by you",
+    "prStar": "PR contributed"
   }
 }

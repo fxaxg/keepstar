@@ -11,6 +11,7 @@ interface DialogProps {
 
 export function Dialog({ children, label, onClose, kind = "settings" }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdropDownRef = useRef(false);
   const { t } = useI18n();
 
   useEffect(() => {
@@ -25,7 +26,12 @@ export function Dialog({ children, label, onClose, kind = "settings" }: DialogPr
       aria-label={label}
       ref={ref}
       onCancel={event => { event.preventDefault(); onClose(); }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onPointerDown={(e) => { backdropDownRef.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        const shouldClose = backdropDownRef.current && e.target === e.currentTarget;
+        backdropDownRef.current = false;
+        if (shouldClose) onClose();
+      }}
     >
       <div className="dialog-content">
         <button type="button" className="close-btn" onClick={onClose} aria-label={t("landing.close")}>

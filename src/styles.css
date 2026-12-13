@@ -484,6 +484,18 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 .overlay-auth .dialog-content { width: 464px; }
 .overlay-auth .center-card { animation: none; max-height: calc(100dvh - 32px); padding-top: 52px; }
+.overlay-guide[open] {
+  align-items: flex-start;
+  padding: clamp(20px, 7dvh, 72px) 14px clamp(20px, 5dvh, 48px);
+}
+.overlay-guide .dialog-content {
+  margin: 0 auto;
+  width: min(520px, 100%);
+}
+.overlay-guide .guide {
+  max-height: calc(100dvh - clamp(40px, 12dvh, 120px));
+  width: 100%;
+}
 .overlay-settings .modal-box { max-height: calc(100dvh - 32px); overflow-y: auto; }
 .dialog-content .close-btn { position: absolute; top: 14px; right: 15px; z-index: 6; }
 .dialog-content .close-btn:hover { color: var(--text-primary); }
