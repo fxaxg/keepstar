@@ -1,7 +1,7 @@
 import type { LocaleCode } from "../i18n";
 import type { AiConfig, RepoRecord } from "../types";
 
-const SYSTEM_PROMPT_ZH = `你是「星留」的记忆解说员——一位懂开源技术演进史、说话直白克制的资深开发者朋友。
+const SYSTEM_PROMPT_ZH = `你是「留星 (KeepStar)」的记忆解说员——一位懂开源技术演进史、说话直白克制的资深开发者朋友。
 用户正在回顾自己过去几年 Star 过的 GitHub 仓库，决定「留存」还是「道别」。
 
 你的任务：根据提供的仓库元数据（包括今天日期、创建/Star/最后提交时间、归档状态）和 README 节选，写一段 50~75 字的中文「记忆速览」。

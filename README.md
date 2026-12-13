@@ -1,4 +1,4 @@
-# 星留 (Xingliu Web)
+# 留星 (KeepStar)
 
 像刷照片一样重温与整理你的 GitHub Star。纯浏览器端运行（IndexedDB 本地缓存 + 直连 GitHub API），支持 **Cloudflare Pages** 与 **Vercel** 一键零成本部署。
 

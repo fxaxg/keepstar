@@ -1,7 +1,7 @@
 {
   "app": {
-    "name": "Xingliu",
-    "title": "Xingliu · Revisit & Curate Your GitHub Stars",
+    "name": "KeepStar",
+    "title": "KeepStar · Revisit & Curate Your GitHub Stars",
     "roundLabel": "Round {round}",
     "roundDone": "Done"
   },
