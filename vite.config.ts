@@ -1,0 +1,113 @@
+import { defineConfig, loadEnv, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+
+function localApiPlugin(env: Record<string, string>): Plugin {
+  return {
+    name: "xingliu-local-api",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const urlObj = new URL(req.url || "/", "http://localhost:5173");
+
+        if (urlObj.pathname === "/api/auth/login") {
+          const clientId = env.GITHUB_CLIENT_ID || "";
+          if (!clientId) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "text/plain; charset=utf-8");
+            res.end("请在 .env.local 中配置 GITHUB_CLIENT_ID 和 GITHUB_CLIENT_SECRET");
+            return;
+          }
+          const origin = `http://${req.headers.host || "localhost:5173"}`;
+          const redirectUri = `${origin}/api/auth/callback`;
+          const authUrl = new URL("https://github.com/login/oauth/authorize");
+          authUrl.searchParams.set("client_id", clientId);
+          authUrl.searchParams.set("redirect_uri", redirectUri);
+          authUrl.searchParams.set("scope", "public_repo read:user");
+          res.statusCode = 302;
+          res.setHeader("Location", authUrl.toString());
+          res.end();
+          return;
+        }
+
+        if (urlObj.pathname === "/api/auth/callback") {
+          const code = urlObj.searchParams.get("code");
+          const clientId = env.GITHUB_CLIENT_ID || "";
+          const clientSecret = env.GITHUB_CLIENT_SECRET || "";
+          if (!code || !clientId || !clientSecret) {
+            res.statusCode = 302;
+            res.setHeader("Location", "/#auth_error=missing_oauth_config");
+            res.end();
+            return;
+          }
+          try {
+            const tokenResp = await fetch("https://github.com/login/oauth/access_token", {
+              method: "POST",
+              headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                client_id: clientId,
+                client_secret: clientSecret,
+                code,
+              }),
+            });
+            const data = (await tokenResp.json()) as { access_token?: string; error?: string };
+            if (!data.access_token) {
+              res.statusCode = 302;
+              res.setHeader("Location", `/#auth_error=${encodeURIComponent(data.error || "token_exchange_failed")}`);
+              res.end();
+              return;
+            }
+            res.statusCode = 302;
+            res.setHeader("Location", `/#token=${encodeURIComponent(data.access_token)}`);
+            res.end();
+          } catch {
+            res.statusCode = 302;
+            res.setHeader("Location", "/#auth_error=network_error");
+            res.end();
+          }
+          return;
+        }
+
+        if (urlObj.pathname === "/api/ai/proxy" && req.method === "POST") {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as {
+              baseUrl: string;
+              apiKey?: string;
+              payload: unknown;
+            };
+            const endpoint = `${body.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+            const headers: Record<string, string> = { "Content-Type": "application/json" };
+            if (body.apiKey) headers.Authorization = `Bearer ${body.apiKey}`;
+            const upstream = await fetch(endpoint, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(body.payload),
+            });
+            res.statusCode = upstream.status;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(await upstream.text());
+          } catch (e) {
+            res.statusCode = 502;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ error: String(e) }));
+          }
+          return;
+        }
+
+        next();
+      });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  return {
+    plugins: [react(), localApiPlugin(env)],
+  };
+});
