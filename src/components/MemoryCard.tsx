@@ -265,6 +265,7 @@ export function MemoryCard({
       <div className="card-footer">
         <button className="expand-trigger" type="button" aria-expanded={expanded} onClick={onToggleExpand}>
           <span>{expanded ? t("card.collapse") : t("card.expand")}</span>
+          <kbd className="kbd surface">Space</kbd>
           <ChevronDown size={15} />
         </button>
       </div>

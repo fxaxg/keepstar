@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CircleHelp, Languages, ListChecks, Moon, RefreshCw, Settings, Sparkles, Sun } from "lucide-react";
+import { ArrowLeft, CircleHelp, Languages, ListChecks, Moon, RefreshCw, Search, Settings, Sparkles, Sun } from "lucide-react";
 import { useSound } from "./components/Ambience";
 import { AuthView } from "./components/AuthView";
 import { Brand, GithubIcon } from "./components/Brand";
@@ -15,6 +15,7 @@ import { generateMemorySummary } from "./lib/ai";
 import { storage } from "./lib/db";
 import { toFarewellItem } from "./lib/deck";
 import { fetchAllStarsAndFootprints, fetchReadmeExcerpt, fetchRepoCover, fetchViewerLogin, unstarReposBatch } from "./lib/github";
+import { formatModShortcut, isMac, isTypingTarget } from "./lib/shortcuts";
 import type { ConstellationMode, RepoRecord } from "./types";
 
 type Panel = "auth" | "guide" | "settings" | "drawer" | null;
@@ -45,6 +46,7 @@ export default function App() {
   const [dustBrightness, setDustBrightness] = useState(storage.getDustBrightness);
   const [constellationMode, setConstellationMode] = useState<ConstellationMode>(storage.getConstellationMode);
   const [dustMenuOpen, setDustMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const loadingIdsRef = useRef(loadingIds);
   loadingIdsRef.current = loadingIds;
   const dustMenuRef = useRef<HTMLDivElement>(null);
@@ -256,12 +258,54 @@ export default function App() {
   const onSettings = () => setPanel("settings");
   const refreshAi = () => setAiConfig(storage.isAiConfigured() ? storage.getAiConfig() : null);
   const displayed = token ? repos : samples;
+  const canSearch = Boolean(displayed && displayed.length > 0 && !syncing && !committing);
+
+  useEffect(() => {
+    if (!canSearch) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (mod && !e.altKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPanel(null);
+        setDustMenuOpen(false);
+        setSearchOpen(v => !v);
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !searchOpen &&
+        !document.querySelector("dialog[open]") &&
+        !isTypingTarget(e.target)
+      ) {
+        e.preventDefault();
+        setDustMenuOpen(false);
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canSearch, searchOpen]);
 
   return (
     <main className="universe">
       <header className="topbar">
         {demo ? <button className="return" onClick={exitDemo}><ArrowLeft size={18} />{t("landing.home")}</button> : <Brand />}
         <nav className="tools">
+          {canSearch && (
+            <button
+              className="list-btn search-trigger"
+              onClick={() => setSearchOpen(true)}
+              aria-label={t("search.title")}
+              title={`${t("search.title")} (${formatModShortcut("K")})`}
+            >
+              <Search size={16} />
+              <span>{t("search.trigger")}</span>
+              <kbd className="kbd">{formatModShortcut("K")}</kbd>
+            </button>
+          )}
           {ready && <>
             <button className="list-btn" onClick={onDrawer} disabled={syncing} aria-label={t("topbar.farewellList")}>
               <ListChecks size={18} /><span>{t("topbar.farewellList")}</span>{farewellList.length}
@@ -343,6 +387,8 @@ export default function App() {
           streamingSummaries={streamingSummaries} dustBrightness={dustBrightness}
           constellationMode={constellationMode}
           aiConfigured={!!aiConfig}
+          searchOpen={searchOpen}
+          onCloseSearch={() => setSearchOpen(false)}
           onDecision={decide} onRestart={() => restart()} />
       ) : (
         <>

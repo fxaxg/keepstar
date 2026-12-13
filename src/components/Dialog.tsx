@@ -6,7 +6,7 @@ interface DialogProps {
   children: ReactNode;
   label: string;
   onClose: () => void;
-  kind?: "drawer" | "guide" | "cover" | "auth" | "settings";
+  kind?: "drawer" | "guide" | "cover" | "auth" | "settings" | "search";
 }
 
 export function Dialog({ children, label, onClose, kind = "settings" }: DialogProps) {

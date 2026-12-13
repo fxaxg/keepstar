@@ -201,5 +201,14 @@
     "zoomReset": "Reset view",
     "ownStar": "Created by you",
     "prStar": "PR contributed"
+  },
+  "search": {
+    "title": "Search your stars",
+    "trigger": "Search",
+    "placeholder": "Search {count} stars by name, language, or summary…",
+    "empty": "No matching stars found.",
+    "hintNav": "Navigate",
+    "hintSelect": "Fly to star",
+    "hintClose": "Close"
   }
 }

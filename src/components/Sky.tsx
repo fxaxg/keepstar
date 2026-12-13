@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
+import { isTypingTarget } from "../lib/shortcuts";
 import { layoutStars, type StarInput } from "../lib/sky";
 import { Sky3DEngine, type HudSnapshot } from "../lib/sky3d";
 import type { ConstellationMode, RepoRecord, SkyFilter } from "../types";
@@ -229,6 +230,37 @@ export function Sky({
   const zoomOut = useCallback(() => engineRef.current?.zoomStep(-1), []);
   const resetZoom = useCallback(() => engineRef.current?.resetView(), []);
 
+  // Keyboard shortcuts for zooming (+, -, 0) and Esc to reset view when no card is selected
+  useEffect(() => {
+    if (!repos.length) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || isTypingTarget(e.target)) {
+        return;
+      }
+      if (e.key === "Escape") {
+        if (!selected && !hud.isDefaultView) {
+          e.preventDefault();
+          resetZoom();
+        }
+        return;
+      }
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomIn();
+      } else if (e.key === "-") {
+        e.preventDefault();
+        zoomOut();
+      } else if (e.key === "0") {
+        if (!hud.isDefaultView) {
+          e.preventDefault();
+          resetZoom();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [repos.length, selected, hud.isDefaultView, zoomIn, zoomOut, resetZoom]);
+
   const hasInteractiveStar = Boolean(hud.hoveredStar || hoveredCompanionId);
 
   return (
@@ -300,7 +332,7 @@ export function Sky({
             onClick={zoomOut}
             disabled={!hud.canZoomOut}
             aria-label={t("sky.zoomOut")}
-            title={t("sky.zoomOut")}
+            title={`${t("sky.zoomOut")} (-)`}
           >
             <Minus />
           </button>
@@ -310,7 +342,7 @@ export function Sky({
             onClick={resetZoom}
             disabled={hud.isDefaultView}
             aria-label={t("sky.zoomReset")}
-            title={!hud.isDefaultView ? t("sky.zoomReset") : undefined}
+            title={!hud.isDefaultView ? `${t("sky.zoomReset")} (Esc / 0)` : undefined}
           >
             {hud.zoomPercent}%
           </button>
@@ -320,20 +352,21 @@ export function Sky({
             onClick={zoomIn}
             disabled={!hud.canZoomIn}
             aria-label={t("sky.zoomIn")}
-            title={t("sky.zoomIn")}
+            title={`${t("sky.zoomIn")} (+)`}
           >
             <Plus />
           </button>
           <span className="sky-zoom-divider" aria-hidden="true" />
           <button
             type="button"
-            className="sky-zoom-btn reset"
+            className={`sky-zoom-btn reset${!hud.isDefaultView ? " with-kbd" : ""}`}
             onClick={resetZoom}
             disabled={hud.isDefaultView}
             aria-label={t("sky.zoomReset")}
-            title={t("sky.zoomReset")}
+            title={`${t("sky.zoomReset")} (Esc / 0)`}
           >
             <RotateCcw />
+            {!hud.isDefaultView && <kbd className="kbd">Esc</kbd>}
           </button>
         </div>
       )}

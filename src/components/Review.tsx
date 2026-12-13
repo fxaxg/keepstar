@@ -4,12 +4,14 @@ import { AnimatePresence, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Layers, RotateCcw, Sparkles, Star, Undo2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { reviewOrder, starStatus, toCardView } from "../lib/deck";
+import { isTypingTarget } from "../lib/shortcuts";
 import { groupWeeklyConstellations } from "../lib/sky";
 import type { ConstellationMode, RepoRecord, SkyFilter } from "../types";
 import type { Play } from "./Ambience";
 import { GithubIcon } from "./Brand";
 import { Landing } from "./Landing";
 import { MemoryCard } from "./MemoryCard";
+import { SearchModal } from "./SearchModal";
 import { Sky } from "./Sky";
 import { StarGlyph } from "./StarGlyph";
 
@@ -33,6 +35,8 @@ interface ReviewProps {
   dustBrightness: number;
   constellationMode: ConstellationMode;
   aiConfigured: boolean;
+  searchOpen: boolean;
+  onCloseSearch: () => void;
   onSettings: () => void;
 }
 
@@ -201,7 +205,7 @@ export function Review(props: ReviewProps) {
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (home || busy || e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("dialog[open]")) return;
+      if (home || busy || e.repeat || e.ctrlKey || e.altKey || e.metaKey || document.querySelector("dialog[open]") || isTypingTarget(e.target)) return;
       if (e.key.toLowerCase() === "z") { void undo(); return; }
       if (!selected) return;
       if (e.key === " " && (e.target as Element).closest("input,button,a")) return;
@@ -312,7 +316,9 @@ export function Review(props: ReviewProps) {
       </div>}
       <div className="review-stage" ref={stage} tabIndex={-1} aria-live="polite">
         {card && <div className="review-bar">
-          <button className="return" onClick={close}><X size={17} />{t("sky.return")}</button>
+          <button className="return" onClick={close} title={`${t("sky.return")} (Esc)`}>
+            <X size={17} />{t("sky.return")}<kbd className="kbd">Esc</kbd>
+          </button>
           {progress}
         </div>}
         <div className="card-deck">
@@ -331,14 +337,23 @@ export function Review(props: ReviewProps) {
         {card && revealed && <div className="review-controls">
           <div className="dock">
             {undoButton}
-            <button className="action" onClick={() => decide("farewell")}><ArrowLeft size={18} />{t("dock.leave")}</button>
-            <button className="action warm" onClick={() => decide("keep")}>
-              <Star size={16} fill="currentColor" />{t("dock.keep")}<ArrowRight size={18} />
+            <button className="action" onClick={() => decide("farewell")} title={`${t("dock.leave")} (A / ←)`}>
+              <ArrowLeft size={18} />{t("dock.leave")}<kbd className="kbd">A</kbd>
+            </button>
+            <button className="action warm" onClick={() => decide("keep")} title={`${t("dock.keep")} (D / →)`}>
+              <Star size={16} fill="currentColor" />{t("dock.keep")}<kbd className="kbd warm">D</kbd><ArrowRight size={18} />
             </button>
           </div>
           <label><input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)} />{t("sky.auto")}</label>
         </div>}
       </div>
+      <SearchModal
+        open={props.searchOpen}
+        repos={repos}
+        login={login}
+        onClose={props.onCloseSearch}
+        onSelect={id => pick(id)}
+      />
     </>
   );
 }

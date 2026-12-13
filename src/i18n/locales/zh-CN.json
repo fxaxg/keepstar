@@ -201,5 +201,14 @@
     "zoomReset": "还原视角",
     "ownStar": "我创建的",
     "prStar": "提过 PR"
+  },
+  "search": {
+    "title": "搜索星空里的仓库",
+    "trigger": "搜星",
+    "placeholder": "搜索 {count} 颗星：仓库名、语言或简介…",
+    "empty": "没有找到匹配的星星，换个关键词试试。",
+    "hintNav": "切换",
+    "hintSelect": "飞向这颗星",
+    "hintClose": "关闭"
   }
 }
