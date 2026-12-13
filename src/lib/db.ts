@@ -53,9 +53,12 @@ export const storage = {
   },
 
   getDustBrightness(): number {
-    const raw = Number(localStorage.getItem(LS_DUST_BRIGHTNESS));
-    if (Number.isFinite(raw) && raw >= 0 && raw <= 1.6) return raw;
-    return 1;
+    const saved = localStorage.getItem(LS_DUST_BRIGHTNESS);
+    if (saved !== null) {
+      const raw = Number(saved);
+      if (Number.isFinite(raw) && raw >= 0 && raw <= 1.6) return raw;
+    }
+    return 1.6;
   },
   setDustBrightness(v: number) {
     localStorage.setItem(LS_DUST_BRIGHTNESS, String(Math.max(0, Math.min(1.6, v))));

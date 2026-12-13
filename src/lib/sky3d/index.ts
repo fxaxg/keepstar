@@ -49,7 +49,7 @@ export class Sky3DEngine {
     repos: [],
     points: [],
     clusters: [],
-    dustBrightness: 1,
+    dustBrightness: 1.6,
     constellationMode: "always",
   };
 
@@ -136,7 +136,7 @@ export class Sky3DEngine {
 
     this.dustUniforms = {
       uTime: { value: 0 },
-      uBrightness: { value: 1 },
+      uBrightness: { value: 1.6 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
     };
     this.dustPoints = createDustField(this.dustUniforms);

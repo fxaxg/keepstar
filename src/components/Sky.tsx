@@ -38,7 +38,7 @@ export function Sky({
   selected,
   advancing,
   login,
-  dustBrightness = 1,
+  dustBrightness = 1.6,
   constellationMode = "always",
   hoveredCompanionId,
   onHoverCompanion,
