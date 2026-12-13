@@ -1,0 +1,166 @@
+import type { AiConfig, RepoRecord } from "../types";
+
+const DB_NAME = "xingliu-web-db";
+const DB_VERSION = 1;
+const STORE_REPOS = "repos";
+
+const LS_TOKEN = "xingliu_gh_token";
+const LS_LOGIN = "xingliu_gh_login";
+const LS_ONBOARDED = "xingliu_onboarded";
+const LS_AI_CONFIG = "xingliu_ai_config";
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_REPOS)) {
+        db.createObjectStore(STORE_REPOS, { keyPath: "nameWithOwner" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export const storage = {
+  getToken: () => localStorage.getItem(LS_TOKEN),
+  setToken: (t: string) => localStorage.setItem(LS_TOKEN, t),
+  getLogin: () => localStorage.getItem(LS_LOGIN),
+  setLogin: (login: string) => localStorage.setItem(LS_LOGIN, login),
+  isOnboarded: () => localStorage.getItem(LS_ONBOARDED) === "1",
+  setOnboarded: (v: boolean) => {
+    if (v) localStorage.setItem(LS_ONBOARDED, "1");
+    else localStorage.removeItem(LS_ONBOARDED);
+  },
+
+  getAiConfig(): AiConfig {
+    try {
+      const raw = localStorage.getItem(LS_AI_CONFIG);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AiConfig>;
+        return {
+          baseUrl: parsed.baseUrl || "https://api.openai.com/v1",
+          model: parsed.model || "gpt-4o-mini",
+          apiKey: parsed.apiKey || "",
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      baseUrl: "https://api.openai.com/v1",
+      model: "gpt-4o-mini",
+      apiKey: "",
+    };
+  },
+
+  saveAiConfig(cfg: AiConfig) {
+    localStorage.setItem(LS_AI_CONFIG, JSON.stringify(cfg));
+  },
+
+  isAiConfigured(): boolean {
+    const cfg = this.getAiConfig();
+    const isLocal = cfg.baseUrl.includes("localhost") || cfg.baseUrl.includes("127.0.0.1");
+    return Boolean(cfg.baseUrl.trim() && cfg.model.trim() && (cfg.apiKey.trim() || isLocal));
+  },
+
+  async listRepos(): Promise<RepoRecord[]> {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_REPOS, "readonly");
+      const req = tx.objectStore(STORE_REPOS).getAll();
+      req.onsuccess = () => resolve((req.result as RepoRecord[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async getRepo(id: string): Promise<RepoRecord | null> {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_REPOS, "readonly");
+      const req = tx.objectStore(STORE_REPOS).get(id);
+      req.onsuccess = () => resolve((req.result as RepoRecord | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async upsertRepos(incoming: RepoRecord[]): Promise<void> {
+    const existing = await this.listRepos();
+    const existingMap = new Map(existing.map((r) => [r.nameWithOwner, r]));
+
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_REPOS, "readwrite");
+      const store = tx.objectStore(STORE_REPOS);
+      for (const item of incoming) {
+        const old = existingMap.get(item.nameWithOwner);
+        store.put({
+          ...item,
+          aiSummary: old?.aiSummary ?? item.aiSummary ?? null,
+          decision: old?.decision ?? item.decision ?? null,
+          decidedAt: old?.decidedAt ?? item.decidedAt ?? null,
+        });
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async setDecision(id: string, decision: "keep" | "farewell" | "unstarred" | null): Promise<void> {
+    const repo = await this.getRepo(id);
+    if (!repo) return;
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_REPOS, "readwrite");
+      tx.objectStore(STORE_REPOS).put({
+        ...repo,
+        decision,
+        decidedAt: decision ? new Date().toISOString() : null,
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async saveAiSummary(id: string, summary: string): Promise<void> {
+    const repo = await this.getRepo(id);
+    if (!repo) return;
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_REPOS, "readwrite");
+      tx.objectStore(STORE_REPOS).put({ ...repo, aiSummary: summary });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async resetDecisions(includeFarewell: boolean): Promise<void> {
+    const all = await this.listRepos();
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_REPOS, "readwrite");
+      const store = tx.objectStore(STORE_REPOS);
+      for (const r of all) {
+        if (r.decision === "keep" || (includeFarewell && r.decision === "farewell")) {
+          store.put({ ...r, decision: null, decidedAt: null });
+        }
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async clearAll(): Promise<void> {
+    localStorage.removeItem(LS_TOKEN);
+    localStorage.removeItem(LS_LOGIN);
+    localStorage.removeItem(LS_ONBOARDED);
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_REPOS, "readwrite");
+      tx.objectStore(STORE_REPOS).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+};

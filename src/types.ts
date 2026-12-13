@@ -1,0 +1,92 @@
+export interface PrRecord {
+  title: string;
+  state: string;
+  createdAt: string;
+}
+
+export interface IssueRecord {
+  title: string;
+  state: string;
+  createdAt: string;
+}
+
+export interface ForkRecord {
+  createdAt: string;
+  pushedAt: string;
+}
+
+export interface RepoRecord {
+  nameWithOwner: string;
+  owner: string;
+  name: string;
+  description: string | null;
+  url: string;
+  language: string | null;
+  languageColor: string | null;
+  stargazerCount: number;
+  createdAt: string;
+  pushedAt: string;
+  starredAt: string;
+  isArchived: boolean;
+  archivedAt: string | null;
+  ogImageUrl: string | null;
+  usesCustomOg: boolean;
+  licenseSpdx: string | null;
+  latestReleaseTag: string | null;
+  latestReleaseAt: string | null;
+  lastCommitMsg: string | null;
+  fork: ForkRecord | null;
+  prs: PrRecord[];
+  issues: IssueRecord[];
+  aiSummary: string | null;
+  decision: "keep" | "farewell" | "unstarred" | null;
+  decidedAt: string | null;
+}
+
+export interface DecisionSignal {
+  kind: "danger" | "gold" | "warn" | "alive" | "neutral";
+  title: string;
+  detail: string;
+}
+
+export interface CardView {
+  id: string;
+  owner: string;
+  name: string;
+  lang: string;
+  langColor: string;
+  stars: string;
+  gradient: string;
+  accent: string;
+  ogImage: string | null;
+  isArchived: boolean;
+  starredDuration: string;
+  starredExact: string;
+  starredYearMonth: string;
+  isContributor: boolean;
+  summaryText: string;
+  isAiSummary: boolean;
+  signal: DecisionSignal | null;
+  footprint: string;
+  contextQuote: string;
+  lastCommit: string;
+  lastRelease: string;
+  createdAt: string;
+  license: string;
+  url: string;
+}
+
+export interface FarewellItem {
+  id: string;
+  owner: string;
+  name: string;
+  lang: string;
+  starredDuration: string;
+  url: string;
+}
+
+export interface AiConfig {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+}
