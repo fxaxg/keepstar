@@ -129,7 +129,12 @@ function localApiPlugin(env: Record<string, string>): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {
-    server: { allowedHosts: env.KEEPSTAR_TUNNEL_HOST ? [env.KEEPSTAR_TUNNEL_HOST] : [] },
+    server: {
+      allowedHosts: [
+        ".trycloudflare.com",
+        ...(env.KEEPSTAR_TUNNEL_HOST ? [env.KEEPSTAR_TUNNEL_HOST] : []),
+      ],
+    },
     plugins: [react(), localApiPlugin(env)],
   };
 });

@@ -1,4 +1,4 @@
-import type { AiConfig, ConstellationMode, RepoRecord } from "../types";
+import type { AiConfig, AudioSettings, ConstellationMode, RepoRecord } from "../types";
 
 const DB_NAME = "xingliu-web-db";
 const DB_VERSION = 1;
@@ -10,6 +10,7 @@ const LS_ONBOARDED = "xingliu_onboarded";
 const LS_AI_CONFIG = "xingliu_ai_config";
 const LS_DUST_BRIGHTNESS = "keepstar_dust_brightness";
 const LS_CONSTELLATION_MODE = "keepstar_constellation_mode";
+const LS_AUDIO_SETTINGS = "keepstar_audio_settings";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -66,6 +67,35 @@ export const storage = {
   },
   setConstellationMode(mode: ConstellationMode) {
     localStorage.setItem(LS_CONSTELLATION_MODE, mode);
+  },
+  getAudioSettings(): AudioSettings {
+    try {
+      const raw = localStorage.getItem(LS_AUDIO_SETTINGS);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AudioSettings & { volume?: number }>;
+        const legacyVol = Number(parsed.volume);
+        const fallbackVol = Number.isFinite(legacyVol) && legacyVol >= 0 && legacyVol <= 1 ? legacyVol : 0.7;
+        const aVol = Number(parsed.ambientVolume);
+        const eVol = Number(parsed.effectsVolume);
+        return {
+          ambient: parsed.ambient !== undefined ? Boolean(parsed.ambient) : true,
+          ambientVolume: Number.isFinite(aVol) && aVol >= 0 && aVol <= 1 ? aVol : fallbackVol,
+          effects: parsed.effects !== undefined ? Boolean(parsed.effects) : true,
+          effectsVolume: Number.isFinite(eVol) && eVol >= 0 && eVol <= 1 ? eVol : Math.min(1, fallbackVol + 0.05),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return { ambient: true, ambientVolume: 0.7, effects: true, effectsVolume: 0.75 };
+  },
+  setAudioSettings(cfg: AudioSettings) {
+    localStorage.setItem(LS_AUDIO_SETTINGS, JSON.stringify({
+      ambient: Boolean(cfg.ambient),
+      ambientVolume: Math.max(0, Math.min(1, cfg.ambientVolume)),
+      effects: Boolean(cfg.effects),
+      effectsVolume: Math.max(0, Math.min(1, cfg.effectsVolume)),
+    }));
   },
 
   getAiConfig(): AiConfig {

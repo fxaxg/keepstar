@@ -15,6 +15,11 @@
     "constellation_focus": "悬停显示",
     "constellation_always": "全景常显",
     "constellation_off": "关闭",
+    "audioTitle": "声音与背景音乐",
+    "audioAmbient": "深空背景音乐",
+    "audioAmbientVolume": "背景音乐音量",
+    "audioEffects": "交互音效",
+    "audioEffectsVolume": "交互音效音量",
     "themeTitle": "切换浅色 / 深色模式",
     "langTitle": "切换语言 (中文 / English)"
   },

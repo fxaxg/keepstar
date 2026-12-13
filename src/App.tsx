@@ -21,7 +21,7 @@ type Panel = "auth" | "guide" | "settings" | "drawer" | null;
 
 export default function App() {
   const { locale, cycleLocale, t } = useI18n();
-  const { play, soundButton, ambienceButton } = useSound();
+  const { play, soundButton } = useSound();
   const [theme, setTheme] = useState(() => localStorage.getItem("keepstar_theme") === "light" ? "light" : "dark");
   const [token, setToken] = useState(storage.getToken);
   const [login, setLogin] = useState(storage.getLogin);
@@ -379,7 +379,6 @@ export default function App() {
           setSession(n => n + 1);
           setToast(undefined);
         }} />
-      {ambienceButton}
       {toast && <div role="status" className="toast">{toast}</div>}
     </main>
   );

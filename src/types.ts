@@ -94,3 +94,10 @@ export interface AiConfig {
 }
 
 export type ConstellationMode = "focus" | "always" | "off";
+
+export interface AudioSettings {
+  ambient: boolean;
+  ambientVolume: number;
+  effects: boolean;
+  effectsVolume: number;
+}

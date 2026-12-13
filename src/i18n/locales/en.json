@@ -15,6 +15,11 @@
     "constellation_focus": "On focus",
     "constellation_always": "Always",
     "constellation_off": "Off",
+    "audioTitle": "Sound & ambience",
+    "audioAmbient": "Deep-space music",
+    "audioAmbientVolume": "Music volume",
+    "audioEffects": "Sound effects",
+    "audioEffectsVolume": "Effects volume",
     "themeTitle": "Toggle light / dark theme",
     "langTitle": "Switch language (中文 / English)"
   },
