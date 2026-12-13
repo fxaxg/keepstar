@@ -8,7 +8,8 @@ function localApiPlugin(env: Record<string, string>): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const urlObj = new URL(req.url || "/", "http://localhost:5173");
-        const viaTunnel = !!tunnelHost && req.headers.host === tunnelHost;
+        const host = req.headers.host || "localhost:5173";
+        const viaTunnel = (!!tunnelHost && host === tunnelHost) || /\.ts\.net$/i.test(host);
 
         if (urlObj.pathname === "/api/auth/login") {
           const clientId = env.GITHUB_CLIENT_ID || "";
@@ -18,7 +19,7 @@ function localApiPlugin(env: Record<string, string>): Plugin {
             res.end();
             return;
           }
-          const origin = viaTunnel ? `https://${tunnelHost}` : `http://${req.headers.host || "localhost:5173"}`;
+          const origin = viaTunnel ? `https://${tunnelHost && host === tunnelHost ? tunnelHost : host}` : `http://${host}`;
           const redirectUri = `${origin}/api/auth/callback`;
           const authUrl = new URL("https://github.com/login/oauth/authorize");
           authUrl.searchParams.set("client_id", clientId);
@@ -131,6 +132,7 @@ export default defineConfig(({ mode }) => {
   return {
     server: {
       allowedHosts: [
+        ".ts.net",
         ".trycloudflare.com",
         ...(env.KEEPSTAR_TUNNEL_HOST ? [env.KEEPSTAR_TUNNEL_HOST] : []),
       ],
