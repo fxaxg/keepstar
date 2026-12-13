@@ -1,0 +1,191 @@
+.review-stage {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: max(64px, 7vh);
+  width: min(462px, 92vw);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.review-bar, .dock, .review-controls label, .memory-header, .duration-trigger,
+.repo-visual-top, .repo-title-wrap, .lang-chip, .star-chip, .signal-card {
+  display: flex;
+  align-items: center;
+}
+.review-bar .total-progress { font-size: 13px; gap: 8px; margin: 0; }
+.review-bar progress { width: min(15vw,98px); }
+.review-bar .return { padding-inline: 6px; }
+.review-bar { animation: open-card .24s ease-out .42s backwards; }
+.review-controls { animation: open-card .22s ease-out backwards; }
+@keyframes open-card { from { opacity: 0; visibility: hidden; } }
+.repo-cover {
+  position: relative;
+  margin: -22px -26px 14px;
+  aspect-ratio: 2 / 1;
+  background: #121f40;
+}
+.repo-cover > button, .cover-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.repo-cover > button { cursor: zoom-in; }
+.repo-cover > button:focus-visible { outline-offset: -4px; }
+.repo-cover > button img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: opacity .24s;
+}
+.repo-cover > button svg {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  color: #fff;
+  padding: 6px;
+  width: 29px;
+  height: 29px;
+  border-radius: 9px;
+  background: #131932a6;
+}
+.cover-art {
+  align-content: center;
+  gap: 14px;
+  padding: 12px;
+  background:
+    radial-gradient(ellipse at 50% 140%,#ffc488 5%,transparent 60%),
+    linear-gradient(155deg, #0e1536 10%, #354e83 63%, #806baf);
+  color: #ffe1a2;
+  font: 600 20px Georgia,serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.overlay-cover img { display: block; max-width: min(94vw, 1280px); max-height: 88dvh; border-radius: 15px; }
+@media (max-width: 960px), (max-height: 740px) {
+  .repo-cover { margin: -16px -18px 14px; }
+  .universe:has(.review-bar) .cat { opacity: 0; pointer-events: none; }
+}
+@media (max-width: 400px) {
+  .review-bar .total-progress { font-size: 11px; gap: 5px; }
+  .review-bar .return { font-size: 12px; }
+}
+.review-stage:focus { outline: none; }
+.review-bar {
+  justify-content: space-between;
+  color: #fff4dd;
+  font-size: 14px;
+  padding: 0 6px 8px 0;
+}
+.card-deck { display: grid; grid-template-columns: minmax(0, 1fr); }
+.memory-card {
+  position: relative;
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  max-height: min(calc(93dvh - 168px), 690px);
+  overflow: hidden;
+  pointer-events: auto;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: 0 20px 55px #050c3245;
+  border: 1px solid var(--border-strong);
+  border-radius: 26px;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.memory-card:active { cursor: grabbing; }
+.memory-card.expanded { max-height: min(calc(92dvh - 190px), 760px); }
+.stamp {
+  position: absolute;
+  top: 38px;
+  z-index: 1;
+  pointer-events: none;
+  font-size: 25px;
+  padding: 6px 14px;
+  border: 2px solid;
+  background: var(--bg-elevated);
+  font-weight: 600;
+  border-radius: 14px;
+}
+.stamp-keep { color: var(--keep); left: 18px; rotate: -12deg; }
+.stamp-leave { color: var(--leave); right: 18px; rotate: 12deg; }
+.card-body {
+  padding: 22px 26px 17px;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.memory-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.duration-trigger { gap: 6px; position: relative; }
+.duration-value { font-weight: 600; color: var(--gold); }
+.exact-tooltip {
+  position: absolute; top: 130%; left: 0;
+  background: var(--text-primary);
+  color: var(--bg);
+  width: max-content;
+  max-width: 74vw;
+  font-size: 12px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  pointer-events: none; opacity: 0;
+}
+.duration-trigger:is(:hover,:focus) .exact-tooltip { opacity: 1; }
+.status-label { font-size: 12px; }
+.status-label::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 1px var(--border-strong); }
+.repo-visual { margin: 11px 0 9px; display: flex; flex-direction: column-reverse; gap: 8px; }
+.repo-visual-top { gap: 16px; color: var(--text-secondary); font-size: 12px; }
+.lang-chip, .star-chip { gap: 6px; }
+.lang-dot { width: 9px; height: 9px; border-radius: 50%; }
+.star-chip svg { color: var(--gold); }
+.repo-title-wrap { gap: 7px; flex-wrap: wrap; align-items: baseline; overflow-wrap: anywhere; }
+.repo-owner { color: var(--text-secondary); font-size: 15px; }
+.repo-name { font: 600 28px/1.1 Georgia, serif; }
+.signal-card { margin-top: 10px; padding: 9px 14px; gap: 10px; border-radius: 15px; background: var(--bg-subtle); }
+.signal-title { font-size: 13px; line-height: 1.55; font-weight: 600; }
+.signal-detail { font-size: 12px; color: var(--text-secondary); line-height: 1.55; }
+.signal-icon { color: var(--gold); }
+.alive .signal-icon { color: var(--keep); }
+.ai-summary { margin-top: 10px; }
+.ai-summary .ai-text { font-size: 14px; line-height: 1.6; margin-top: 4px; }
+.review-controls { text-align: center; padding-top: 16px; }
+.dock { gap: 12px; justify-content: center; }
+.dock .action { font-size: 15px; min-height: 46px; min-width: 126px; padding-inline: 18px; }
+.dock .action:not(.warm), .undo { background: #172340df; }
+.review-controls label {
+  width: max-content;
+  margin: 10px auto 0;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: 20px;
+  font-size: 13px;
+  color: white;
+  background: #1a254cba;
+  cursor: pointer;
+}
+.review-controls input { width: 15px; height: 15px; accent-color: #ffdc96; }
+@media (max-width: 960px), (max-height: 740px) {
+  .review-stage { top: 62px; }
+  .card-body { padding: 16px 18px 12px; }
+  .review-bar { padding-bottom: 5px; font-size: 13px; }
+  .memory-card { max-height: max(245px, calc(100dvh - 230px)); }
+  .memory-card.expanded { max-height: max(260px, calc(100dvh - 231px)); }
+  .repo-visual { margin: 12px 0; }
+  .repo-name { font-size: 25px; }
+  .dock { gap: 8px; }
+  .dock .action { min-width: 0; font-size: 14px; padding: 0 14px; }
+  .review-controls { padding-top: 12px; }
+  .center-card, .modal-box { padding-inline: 18px; }
+  .field-input { min-width: 0; font-size: 16px; }
+  .btn-row { flex-wrap: wrap; }
+  .btn-row > button { min-width: 96px; }
+}

@@ -1,15 +1,6 @@
 import type { LocaleCode } from "../i18n";
 import type { CardView, DecisionSignal, FarewellItem, RepoRecord } from "../types";
 
-const GRADIENTS: Array<[string, string]> = [
-  ["linear-gradient(135deg, #1b365d 0%, #275888 55%, #162238 100%)", "#3b82f6"],
-  ["linear-gradient(135deg, #3b1f47 0%, #7c3866 55%, #24142d 100%)", "#c05689"],
-  ["linear-gradient(135deg, #3a352c 0%, #5c5346 55%, #23201b 100%)", "#b59b6d"],
-  ["linear-gradient(135deg, #102a43 0%, #1d4e89 55%, #0c1929 100%)", "#2f80ed"],
-  ["linear-gradient(135deg, #4f251b 0%, #9b442d 55%, #2b1510 100%)", "#d96b43"],
-  ["linear-gradient(135deg, #163832 0%, #235347 55%, #0b2b26 100%)", "#2a9d8f"],
-];
-
 const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -113,10 +104,10 @@ function computePrimarySignal(
         : "previously";
     return {
       kind: "danger",
-      title: isZh ? "项目已归档停止维护" : "Archived & unmaintained",
+      title: isZh ? "项目已归档" : "Archived",
       detail: isZh
-        ? `作者已于 ${arcStr} 归档此仓库，通常可以放心告别`
-        : `Archived by owner in ${arcStr} — usually safe to say farewell`,
+        ? `作者已于 ${arcStr} 归档此仓库`
+        : `Archived by owner in ${arcStr}`,
     };
   }
 
@@ -189,7 +180,7 @@ function computePrimarySignal(
     };
   }
 
-  if (daysSincePush >= 365) {
+  if (pushedDt && daysSincePush >= 365) {
     const dur = fmtDuration(daysSincePush, locale);
     return {
       kind: "warn",
@@ -223,7 +214,6 @@ export function toCardView(
   repo: RepoRecord,
   allRepos: RepoRecord[],
   viewerLogin: string,
-  colorIdx: number,
   locale: LocaleCode
 ): CardView {
   const isZh = locale === "zh-CN";
@@ -253,11 +243,10 @@ export function toCardView(
 
   const isOwn =
     Boolean(viewerLogin) && repo.owner.toLowerCase() === viewerLogin.toLowerCase();
-  const isContributor = repo.prs.length > 0 || isOwn;
 
   const companions = starredDt
     ? allRepos
-        .filter((o) => o.nameWithOwner !== repo.nameWithOwner)
+        .filter((o) => o.nameWithOwner !== repo.nameWithOwner && o.decision !== "unstarred")
         .filter((o) => {
           const odt = parseDate(o.starredAt);
           return odt ? Math.abs(odt.getTime() - starredDt.getTime()) <= 7 * 86400000 : false;
@@ -268,15 +257,15 @@ export function toCardView(
   const contextQuote =
     companions.length > 0
       ? isZh
-        ? `${starredYearMonth}那一周，你还同时 Star 了 ${companions
+        ? `${starredYearMonth}那一周，你还点亮了 ${companions
             .slice(0, 3)
-            .join("、")} 等 ${companions.length} 个项目。`
+            .join("、")}${companions.length > 3 ? ` 等 ${companions.length} 个项目` : ""}。`
         : `That same week in ${starredYearMonth}, you also starred ${companions
             .slice(0, 3)
             .join(", ")} (${companions.length} total).`
       : isZh
-        ? `你在 ${starredExact}，独自点亮了这颗星。`
-        : `You starred this solo on ${starredExact}.`;
+        ? `${starredExact}，你点亮了这颗星。`
+        : `You starred this on ${starredExact}.`;
 
   const fpParts: string[] = [];
   if (isOwn) {
@@ -323,10 +312,8 @@ export function toCardView(
         ? "作者没有留下简介，可以展开查看仓库详情或配置 AI 生成记忆速览。"
         : "No description provided. Expand for details or configure AI to generate a recap.");
 
-  const [gradient, fallbackAccent] = GRADIENTS[colorIdx % GRADIENTS.length];
   const lang = repo.language || "Repo";
   const langColor = repo.languageColor || "#8b949e";
-  const accent = repo.languageColor || fallbackAccent;
 
   const commitMsg = repo.lastCommitMsg
     ? truncate(repo.lastCommitMsg, 40)
@@ -349,14 +336,9 @@ export function toCardView(
     lang,
     langColor,
     stars: fmtStars(repo.stargazerCount),
-    gradient,
-    accent,
-    ogImage: repo.usesCustomOg ? repo.ogImageUrl : null,
-    isArchived: repo.isArchived,
+    ogImageUrl: repo.ogImageUrl ?? null,
     starredDuration: fmtDuration(daysStarred, locale),
     starredExact,
-    starredYearMonth,
-    isContributor,
     summaryText,
     isAiSummary: hasAi,
     signal: computePrimarySignal(repo, viewerLogin, now, locale),
@@ -383,24 +365,22 @@ export function toFarewellItem(repo: RepoRecord, locale: LocaleCode): FarewellIt
   };
 }
 
-export function pickNextRound(
-  allRepos: RepoRecord[],
-  viewerLogin: string,
-  locale: LocaleCode,
-  count = 6
-): { cards: CardView[]; remainingCount: number } {
+export function starStatus(repo: RepoRecord, now = new Date()) {
+  if (repo.isArchived) return "archived";
+  const pushed = parseDate(repo.pushedAt);
+  if (!pushed) return "unknown";
+  return diffDays(now, pushed) >= 365 ? "quiet" : "active";
+}
+
+export function reviewOrder(allRepos: RepoRecord[]) {
   const now = new Date();
   const pending = allRepos.filter((r) => r.decision === null);
-  const remainingCount = pending.length;
-  if (pending.length === 0) return { cards: [], remainingCount: 0 };
-
   const cleanupLane: RepoRecord[] = [];
   const memoryLane: RepoRecord[] = [];
 
   for (const r of pending) {
-    const pushedDt = parseDate(r.pushedAt);
-    const daysSincePush = pushedDt ? diffDays(now, pushedDt) : 0;
-    if (r.isArchived || daysSincePush >= 365) {
+    const status = starStatus(r, now);
+    if (status === "archived" || status === "quiet") {
       cleanupLane.push(r);
     } else {
       memoryLane.push(r);
@@ -422,13 +402,10 @@ export function pickNextRound(
   const selected: RepoRecord[] = [];
   let ci = 0;
   let mi = 0;
-  while (selected.length < count && (ci < cleanupLane.length || mi < memoryLane.length)) {
+  while (ci < cleanupLane.length || mi < memoryLane.length) {
     if (ci < cleanupLane.length) selected.push(cleanupLane[ci++]);
-    if (selected.length < count && mi < memoryLane.length) selected.push(memoryLane[mi++]);
+    if (mi < memoryLane.length) selected.push(memoryLane[mi++]);
   }
 
-  return {
-    cards: selected.map((r, i) => toCardView(r, allRepos, viewerLogin, i, locale)),
-    remainingCount,
-  };
+  return selected.map(r => r.nameWithOwner);
 }

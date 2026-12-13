@@ -1,28 +1,26 @@
+import { ArrowRight, Check, Play, Sparkles } from "lucide-react";
+import { GithubIcon } from "./Brand";
 import { useState } from "react";
 import { useI18n } from "../i18n";
 import { storage } from "../lib/db";
 import { fetchViewerLogin } from "../lib/github";
 
-interface AuthViewProps {
-  step: 1 | 2;
-  login: string | null;
-  authError: string | null;
-  onPatAuthorized: (token: string, login: string) => void;
-  onFinishOnboarding: () => void;
-}
+type AuthViewProps =
+  | { step: 1; authError: string | null; onDemo: () => void; onPatAuthorized: (token: string, login: string) => void }
+  | { step: 2; login: string | null; onFinishOnboarding: () => void };
 
-export function AuthView({
-  step,
-  login,
-  authError,
-  onPatAuthorized,
-  onFinishOnboarding,
-}: AuthViewProps) {
+export function AuthView(props: AuthViewProps) {
+  const { step } = props;
   const { t } = useI18n();
   const [showPat, setShowPat] = useState(false);
   const [pat, setPat] = useState("");
   const [patLoading, setPatLoading] = useState(false);
-  const [error, setError] = useState<string | null>(authError);
+  const missingOauth = step === 1 && props.authError === "missing_oauth_config";
+  const [error, setError] = useState<string | null>(
+    step === 1 && props.authError
+      ? missingOauth ? t("auth.missingOauth") : t("auth.errOauth", { reason: props.authError })
+      : null
+  );
 
   const initialAi = storage.getAiConfig();
   const [baseUrl, setBaseUrl] = useState(initialAi.baseUrl);
@@ -31,12 +29,12 @@ export function AuthView({
 
   const handlePatSubmit = async () => {
     const trimmed = pat.trim();
-    if (!trimmed) return;
+    if (props.step !== 1 || !trimmed) return;
     setPatLoading(true);
     setError(null);
     try {
       const userLogin = await fetchViewerLogin(trimmed);
-      onPatAuthorized(trimmed, userLogin);
+      props.onPatAuthorized(trimmed, userLogin);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -61,19 +59,19 @@ export function AuthView({
       apiKey: apiKey.trim(),
     });
     storage.setOnboarded(true);
-    onFinishOnboarding();
+    if (props.step === 2) props.onFinishOnboarding();
   };
 
   const handleSkipAi = () => {
     storage.setOnboarded(true);
-    onFinishOnboarding();
+    if (props.step === 2) props.onFinishOnboarding();
   };
 
   return (
     <section className="center-card">
       <div className="step-indicator">
         <span className={`step-pill ${step === 1 ? "active" : "done"}`}>
-          {step > 1 ? t("auth.step1Done") : t("auth.step1")}
+          {step > 1 && <Check size={13} />}{t("auth.step1")}
         </span>
         <span className="step-line" />
         <span className={`step-pill ${step === 2 ? "active" : ""}`}>{t("auth.step2")}</span>
@@ -86,17 +84,18 @@ export function AuthView({
             <p className="center-sub">{t("auth.subtitle")}</p>
           </div>
 
-          {error && <p className="error-text">{error}</p>}
+          {error && <p role="alert" className="error-text">{error}</p>}
 
           <div className="btn-row">
-            <button
-              className="btn-primary"
-              onClick={() => {
-                window.location.href = "/api/auth/login";
-              }}
-            >
-              {t("auth.loginBtn")}
-            </button>
+            {missingOauth ? (
+              <button className="btn-primary" onClick={props.onDemo}>
+                <Play size={16} />{t("landing.try")}
+              </button>
+            ) : (
+              <button className="btn-primary" onClick={() => window.location.assign("/api/auth/login")}>
+                <GithubIcon size={19} />{t("auth.loginBtn")}
+              </button>
+            )}
           </div>
 
           {!showPat ? (
@@ -106,10 +105,13 @@ export function AuthView({
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="field-group">
-                <label className="field-label">{t("auth.patLabel")}</label>
+                <label className="field-label" htmlFor="pat">{t("auth.patLabel")}</label>
                 <input
                   className="field-input"
                   type="password"
+                  id="pat"
+                  autoFocus
+                  onKeyDown={e => { if (e.key === "Enter" && !patLoading) handlePatSubmit(); }}
                   placeholder="ghp_... / github_pat_..."
                   value={pat}
                   onChange={(e) => setPat(e.target.value)}
@@ -129,7 +131,7 @@ export function AuthView({
         <>
           <div>
             <h1 className="center-title">
-              {login ? t("auth.aiTitleWelcome", { login }) : t("auth.aiTitleDefault")}
+              {props.login ? t("auth.aiTitleWelcome", { login: props.login }) : t("auth.aiTitleDefault")}
             </h1>
             <p className="center-sub">
               <strong>{t("auth.aiRecommendPrefix")}</strong>
@@ -172,12 +174,12 @@ export function AuthView({
 
           <div className="btn-row">
             <button className="btn-primary" onClick={handleSaveAi}>
-              {t("auth.saveAndStart")}
+              <Sparkles size={16} />{t("auth.saveAndStart")}
             </button>
           </div>
 
           <button className="skip-step-btn" type="button" onClick={handleSkipAi}>
-            {t("auth.skipAi")}
+            {t("auth.skipAi")} <ArrowRight size={14} />
           </button>
         </>
       )}

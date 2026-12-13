@@ -1,29 +1,52 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Activity, Archive, ArrowUpRight, ChevronDown, History, Info, Maximize2, Moon, Sparkles, Star } from "lucide-react";
+import { motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useI18n } from "../i18n";
+import { Dialog } from "./Dialog";
 import type { CardView } from "../types";
 
 interface MemoryCardProps {
   card: CardView;
-  position: "active" | "next" | "third";
+  status: string;
   expanded: boolean;
   aiConfigured: boolean;
   aiLoading: boolean;
   onToggleExpand: () => void;
   onDecide: (decision: "keep" | "farewell") => void;
-  onOpenAiSettings: () => void;
+  onOpenAiSettings?: () => void;
 }
 
-function signalIcon(kind: string) {
-  if (kind === "danger") return "⊘";
-  if (kind === "warn") return "☾";
-  if (kind === "gold") return "✦";
-  if (kind === "alive") return "●";
-  return "○";
+function Cover({ card }: { card: CardView }) {
+  const { t } = useI18n();
+  const [large, setLarge] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const fallback = "https://opengraph.githubassets.com/keepstar/" + card.id;
+  const [url, setUrl] = useState<string | null>(card.ogImageUrl || fallback);
+  const label = t("card.cover", { repo: card.id });
+  return (
+    <div className="repo-cover">
+      {!loaded && <div className="cover-art" aria-hidden="true">
+        <Star size={30} fill="currentColor" /><span>{card.id}</span>
+      </div>}
+      {url && <button type="button" aria-label={label} onClick={() => setLarge(true)}
+        disabled={!loaded}>
+        <img draggable={false} src={url} alt={label} referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)} style={{ opacity: loaded ? 1 : 0 }}
+          onError={() => setUrl(url === fallback ? null : fallback)} />
+        {loaded && <Maximize2 size={17} />}
+      </button>}
+      {large && url && <Dialog label={label} kind="cover" onClose={() => setLarge(false)}>
+        <img src={url} alt={label} referrerPolicy="no-referrer" />
+      </Dialog>}
+    </div>
+  );
 }
+
+const signalIcons = { danger: Archive, warn: Moon, gold: Sparkles, alive: Activity, neutral: Info };
 
 export function MemoryCard({
   card,
-  position,
+  status,
   expanded,
   aiConfigured,
   aiLoading,
@@ -32,117 +55,83 @@ export function MemoryCard({
   onOpenAiSettings,
 }: MemoryCardProps) {
   const { t } = useI18n();
-  const [dragX, setDragX] = useState(0);
-  const [dragY, setDragY] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const [ogFailed, setOgFailed] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = expanded ? body.current.scrollHeight : 0;
+  }, [expanded]);
+  const active = useIsPresent();
+  const reduced = useReducedMotion();
+  const x = useMotionValue(0);
+  const rotation = useTransform(x, [-260, 260], [-11, 11]);
+  const keepOpacity = useTransform(x, [15, 95], [0, 1]);
+  const leaveOpacity = useTransform(x, [-95, -15], [1, 0]);
 
-  const startRef = useRef<{ x: number; y: number; axis: "x" | "y" | null } | null>(null);
-
-  const isActive = position === "active";
-  const showOg = Boolean(card.ogImage && !ogFailed);
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (!isActive) return;
-    if ((e.target as HTMLElement).closest("button, a, .duration-trigger")) return;
-    startRef.current = { x: e.clientX, y: e.clientY, axis: null };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    if (!startRef.current) return;
-    const dx = e.clientX - startRef.current.x;
-    const dy = e.clientY - startRef.current.y;
-
-    if (!startRef.current.axis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
-      startRef.current.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
-      if (startRef.current.axis === "x") setDragging(true);
-    }
-
-    if (startRef.current.axis !== "x") return;
-    setDragX(dx);
-    setDragY(dy * 0.12);
-  };
-
-  const finishDrag = () => {
-    if (!startRef.current) return;
-    const wasX = startRef.current.axis === "x";
-    const finalX = dragX;
-    startRef.current = null;
-    setDragging(false);
-
-    if (wasX && Math.abs(finalX) > 100) {
-      setDragX(0);
-      setDragY(0);
-      onDecide(finalX > 0 ? "keep" : "farewell");
-    } else {
-      setDragX(0);
-      setDragY(0);
-    }
-  };
-
-  const stampOpacity = Math.min(1, Math.abs(dragX) / 100);
-  const dragStyle: React.CSSProperties | undefined =
-    isActive && (dragging || dragX !== 0)
-      ? { transform: `translate(${dragX}px, ${dragY}px) rotate(${dragX * 0.042}deg)` }
-      : undefined;
+  const SignalIcon = card.signal && signalIcons[card.signal.kind];
 
   return (
-    <article
-      className={`memory-card is-${position} ${expanded && isActive ? "expanded" : ""} ${dragging ? "dragging" : ""}`}
-      style={dragStyle}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
+    <motion.article
+      className={`memory-card ${expanded ? "expanded" : ""}`}
+      inert={!active}
+      style={{ x, rotate: reduced ? 0 : rotation }}
+      initial={reduced ? false : {
+        opacity: 0,
+        y: 12,
+        scale: .78,
+      }}
+      animate={{
+        y: 0,
+        scale: 1,
+        x: 0,
+        opacity: 1,
+      }}
+      transition={{ duration: reduced ? 0 : .32, ease: [.16, .8, .36, 1] }}
+      variants={{
+        dismissed: (direction: number) => ({
+          x: direction && !reduced ? direction * 620 : 0,
+          opacity: 0,
+          transition: { duration: reduced ? 0.12 : 0.32, ease: "easeOut" },
+        }),
+      }}
+      exit="dismissed"
+      drag={active ? "x" : false}
+      dragConstraints={{ left: 0, right: 0 }}
+      dragElastic={0.88}
+      dragMomentum={false}
+      dragTransition={{ bounceStiffness: 420, bounceDamping: 28 }}
+      onDragEnd={(event, { offset, velocity }) => {
+        if (!active || event.type === "pointercancel" || Math.abs(offset.y) > Math.abs(offset.x)) return;
+        if (Math.abs(offset.x) > 100 || (Math.abs(offset.x) > 40 && offset.x * velocity.x > 20000)) {
+          onDecide(offset.x > 0 ? "keep" : "farewell");
+        }
+      }}
     >
-      <div className="stamp stamp-keep" style={{ opacity: dragX > 14 ? stampOpacity : 0 }}>
+      <motion.div aria-hidden className="stamp stamp-keep" style={{ opacity: keepOpacity }}>
         {t("card.stampKeep")}
-      </div>
-      <div className="stamp stamp-leave" style={{ opacity: dragX < -14 ? stampOpacity : 0 }}>
+      </motion.div>
+      <motion.div aria-hidden className="stamp stamp-leave" style={{ opacity: leaveOpacity }}>
         {t("card.stampLeave")}
-      </div>
+      </motion.div>
 
-      <div className="card-body">
+      <div className="card-body" ref={body}>
+        <Cover key={card.ogImageUrl} card={card} />
         <div className="memory-header">
           <div className="duration-trigger" tabIndex={0}>
-            <span>{t("card.accompaniedPrefix")}</span>
+            <History size={15} /><span>{t("card.accompaniedPrefix")}</span>
             <span className="duration-value">{card.starredDuration}</span>
             <span className="exact-tooltip">
               {t("card.starredAtTooltip", { exact: card.starredExact })}
             </span>
           </div>
-          {card.isArchived && <span className="archived-pill">{t("card.archivedBadge")}</span>}
+          <span className={`status-label ${status}`}>{t("sky." + status)}</span>
         </div>
 
-        <div
-          className={`repo-visual ${card.isArchived ? "is-archived-visual" : ""}`}
-          style={{ background: card.gradient }}
-        >
-          {showOg ? (
-            <>
-              <img
-                className="repo-og-img"
-                src={card.ogImage!}
-                alt={`${card.owner}/${card.name}`}
-                onError={() => setOgFailed(true)}
-              />
-              <div className="repo-og-scrim" />
-            </>
-          ) : (
-            <svg className="repo-visual-svg" viewBox="0 0 420 160" preserveAspectRatio="none" aria-hidden="true">
-              <circle cx="360" cy="24" r="96" fill="rgba(255,255,255,0.08)" />
-              <circle cx="64" cy="144" r="78" fill="rgba(255,255,255,0.05)" />
-              <path d="M0 116 Q 120 82 240 112 T 420 96 L 420 160 L 0 160 Z" fill="rgba(0,0,0,0.18)" />
-            </svg>
-          )}
-
+        <div className="repo-visual">
           <div className="repo-visual-top">
             <span className="lang-chip">
               <span className="lang-dot" style={{ background: card.langColor }} />
               {card.lang}
             </span>
-            <span className="star-chip">★ {card.stars}</span>
+            <span className="star-chip"><Star size={13} fill="currentColor" /> {card.stars}</span>
           </div>
 
           <div className="repo-visual-bottom">
@@ -153,10 +142,12 @@ export function MemoryCard({
           </div>
         </div>
 
+        <p className="context-quote">{card.contextQuote}</p>
+
         {card.signal && (
           <div className={`signal-card ${card.signal.kind}`}>
             <span className="signal-icon" aria-hidden="true">
-              {signalIcon(card.signal.kind)}
+              {SignalIcon && <SignalIcon size={17} />}
             </span>
             <div className="signal-body">
               <div className="signal-title">{card.signal.title}</div>
@@ -168,13 +159,14 @@ export function MemoryCard({
         <div className="ai-summary">
           <div className="ai-label-row">
             <span className="ai-label">
+              {(card.isAiSummary || aiLoading) && <Sparkles size={14} />}
               {card.isAiSummary
                 ? t("card.aiLabelReady")
                 : aiLoading
                   ? t("card.aiLabelLoading")
                   : t("card.aiLabelFallback")}
             </span>
-            {!aiConfigured && !card.isAiSummary && (
+            {onOpenAiSettings && !aiConfigured && !card.isAiSummary && (
               <button className="ai-unlock-link" onClick={onOpenAiSettings}>
                 {t("card.aiUnlockLink")}
               </button>
@@ -183,11 +175,10 @@ export function MemoryCard({
           <p className="ai-text">{card.summaryText}</p>
         </div>
 
-        <div className="details-wrapper">
+        <div className="details-wrapper" inert={!expanded}>
           <div className="details-inner">
             <div className="details-content">
               <p className="footprint-text">{card.footprint}</p>
-              <p className="context-quote">{card.contextQuote}</p>
               <dl className="meta-list">
                 <div className="meta-row">
                   <dt className="meta-key">{t("card.metaLastCommit")}</dt>
@@ -212,7 +203,7 @@ export function MemoryCard({
               </dl>
               <div className="detail-links">
                 <a className="gh-link" href={card.url} target="_blank" rel="noopener noreferrer">
-                  {t("card.openOnGithub")}
+                  {t("card.openOnGithub")} <ArrowUpRight size={14} />
                 </a>
               </div>
             </div>
@@ -221,22 +212,11 @@ export function MemoryCard({
       </div>
 
       <div className="card-footer">
-        <button className="expand-trigger" type="button" onClick={onToggleExpand}>
+        <button className="expand-trigger" type="button" aria-expanded={expanded} onClick={onToggleExpand}>
           <span>{expanded ? t("card.collapse") : t("card.expand")}</span>
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
+          <ChevronDown size={15} />
         </button>
       </div>
-    </article>
+    </motion.article>
   );
 }

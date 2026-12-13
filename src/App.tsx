@@ -1,571 +1,292 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, CircleHelp, Languages, ListChecks, Moon, RefreshCw, Settings, Sun } from "lucide-react";
+import { useSound } from "./components/Ambience";
 import { AuthView } from "./components/AuthView";
+import { Brand, GithubIcon } from "./components/Brand";
+import { sampleRepos } from "./components/Demo";
+import { Dialog } from "./components/Dialog";
 import { FarewellDrawer } from "./components/FarewellDrawer";
-import { MemoryCard } from "./components/MemoryCard";
+import { Guide } from "./components/Landing";
+import { Review } from "./components/Review";
 import { SettingsModal } from "./components/SettingsModal";
-import { LOCALES, useI18n } from "./i18n";
+import { Sky } from "./components/Sky";
+import { useI18n } from "./i18n";
 import { generateMemorySummary } from "./lib/ai";
 import { storage } from "./lib/db";
-import { pickNextRound, toCardView, toFarewellItem } from "./lib/deck";
-import {
-  fetchAllStarsAndFootprints,
-  fetchReadmeExcerpt,
-  fetchViewerLogin,
-  unstarReposBatch,
-} from "./lib/github";
-import type { CardView, FarewellItem } from "./types";
+import { toFarewellItem } from "./lib/deck";
+import { fetchAllStarsAndFootprints, fetchReadmeExcerpt, fetchRepoCover, fetchViewerLogin, unstarReposBatch } from "./lib/github";
+import type { RepoRecord } from "./types";
 
-const ROUND_SIZE = 6;
-
-interface HistoryEntry {
-  card: CardView;
-  decision: "keep" | "farewell";
-}
+type Panel = "auth" | "guide" | "settings" | "drawer" | null;
 
 export default function App() {
   const { locale, cycleLocale, t } = useI18n();
-
-  const [token, setToken] = useState<string | null>(() => storage.getToken());
-  const [login, setLogin] = useState<string | null>(() => storage.getLogin());
-  const [onboarded, setOnboarded] = useState<boolean>(() => storage.isOnboarded());
-  const [aiConfigured, setAiConfigured] = useState<boolean>(() => storage.isAiConfigured());
+  const { play, soundButton, ambienceButton } = useSound();
+  const [theme, setTheme] = useState(() => localStorage.getItem("keepstar_theme") === "light" ? "light" : "dark");
+  const [token, setToken] = useState(storage.getToken);
+  const [login, setLogin] = useState(storage.getLogin);
+  const [onboarded, setOnboarded] = useState(storage.isOnboarded);
+  const [aiConfig, setAiConfig] = useState(() => storage.isAiConfigured() ? storage.getAiConfig() : null);
   const [authError, setAuthError] = useState<string | null>(null);
-
-  const [cards, setCards] = useState<CardView[]>([]);
-  const [index, setIndex] = useState(0);
-  const [roundNumber, setRoundNumber] = useState(1);
-  const [remainingAfterRound, setRemainingAfterRound] = useState(0);
-  const [roundHistory, setRoundHistory] = useState<HistoryEntry[]>([]);
-  const [farewellList, setFarewellList] = useState<FarewellItem[]>([]);
-  const [expanded, setExpanded] = useState(false);
-
+  const [panel, setPanel] = useState<Panel>(null);
+  const [demo, setDemo] = useState(false);
+  const [demoChoices, setDemoChoices] = useState<Record<string, RepoRecord["decision"]>>({});
+  const samples = useMemo(() => sampleRepos(locale).map(r => ({
+    ...r, decision: demoChoices[r.nameWithOwner] ?? null,
+  })), [locale, demoChoices]);
+  const [repos, setRepos] = useState<RepoRecord[] | null>(null);
+  const [session, setSession] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [syncFailed, setSyncFailed] = useState(false);
   const [committing, setCommitting] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [toast, setToast] = useState<string | null>(null);
-  const [aiLoadingIds, setAiLoadingIds] = useState<Record<string, boolean>>({});
+  const [toast, setToast] = useState<string>();
+  const [loadingIds, setLoadingIds] = useState(new Set<string>());
+  const toastTimer = useRef<number>(0);
+  const ready = !!token && onboarded;
+  const farewellList = useMemo(() => (repos ?? []).filter(r => r.decision === "farewell")
+    .map(r => toFarewellItem(r, locale)), [repos, locale]);
 
-  const toastTimer = useRef<number | null>(null);
-  const showToast = useCallback((msg: string) => {
+  function showToast(msg: string) {
     setToast(msg);
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
-  }, []);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(undefined), 3000);
+  }
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("keepstar_theme", theme);
   }, [theme]);
 
-  const refreshFarewell = useCallback(async () => {
-    const all = await storage.listRepos();
-    const list = all
-      .filter((r) => r.decision === "farewell")
-      .map((r) => toFarewellItem(r, locale));
-    setFarewellList(list);
-  }, [locale]);
-
-  const loadRound = useCallback(
-    async (isNextRound = false) => {
-      const all = await storage.listRepos();
-      const currentLogin = storage.getLogin() || "";
-      const { cards: picked, remainingCount } = pickNextRound(
-        all,
-        currentLogin,
-        locale,
-        ROUND_SIZE
-      );
-      setCards(picked);
-      setIndex(0);
-      setRoundHistory([]);
-      setExpanded(false);
-      setRemainingAfterRound(Math.max(0, remainingCount - picked.length));
-      if (isNextRound) setRoundNumber((r) => r + 1);
-      await refreshFarewell();
-    },
-    [locale, refreshFarewell]
-  );
-
-  // Re-render current round cards seamlessly when language switches
-  useEffect(() => {
-    if (!token || !onboarded || cards.length === 0) return;
-    (async () => {
-      const all = await storage.listRepos();
-      const map = new Map(all.map((r) => [r.nameWithOwner, r]));
-      const currentLogin = storage.getLogin() || "";
-      setCards((prev) =>
-        prev.map((c, i) => {
-          const raw = map.get(c.id);
-          return raw ? toCardView(raw, all, currentLogin, i, locale) : c;
-        })
-      );
-      await refreshFarewell();
-    })();
-  }, [locale]);
-
-  const syncStarsFromGithub = useCallback(
-    async (activeToken: string, silent = false) => {
-      setSyncing(true);
-      try {
-        const { login: ghLogin, repos } = await fetchAllStarsAndFootprints(activeToken);
-        if (ghLogin) {
-          storage.setLogin(ghLogin);
-          setLogin(ghLogin);
-        }
-        await storage.upsertRepos(repos);
-        if (!silent) {
-          const archived = repos.filter((r) => r.isArchived).length;
-          showToast(t("toast.synced", { total: repos.length, archived }));
-        }
-      } catch (err) {
-        if (!silent) showToast(t("toast.syncFailed", { error: String(err) }));
-      } finally {
-        setSyncing(false);
-      }
-    },
-    [showToast, t]
-  );
+  function authorize(tk: string, user?: string) {
+    storage.setToken(tk);
+    setToken(tk);
+    if (user) {
+      storage.setLogin(user);
+      setLogin(user);
+    }
+    setAuthError(null);
+    setPanel(null);
+    setDemo(false);
+    setDemoChoices({});
+  }
 
   useEffect(() => {
-    const hash = window.location.hash;
-    if (!hash) return;
-    const params = new URLSearchParams(hash.slice(1));
+    const params = new URLSearchParams(window.location.hash.slice(1));
     const err = params.get("auth_error");
-    const newToken = params.get("token");
+    const tk = params.get("token");
+    if (!err && !tk) return;
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
-
     if (err) {
-      setAuthError(t("auth.errOauth", { reason: err }));
-      return;
+      setAuthError(err);
+      setPanel("auth");
+    } else if (tk) {
+      authorize(tk);
+      fetchViewerLogin(tk).then(user => {
+        if (storage.getToken() !== tk) return;
+        storage.setLogin(user);
+        setLogin(user);
+      }).catch(() => {});
     }
+  }, []);
 
-    if (newToken) {
-      storage.setToken(newToken);
-      setToken(newToken);
-      fetchViewerLogin(newToken)
-        .then((u) => {
-          storage.setLogin(u);
-          setLogin(u);
-          syncStarsFromGithub(newToken, true);
-        })
-        .catch(() => {});
+  async function reload() {
+    const all = await storage.listRepos();
+    setRepos(all.filter(r => r.decision !== "unstarred"));
+    setSession(n => n + 1);
+  }
+
+  async function sync(activeToken: string) {
+    setSyncing(true);
+    setSyncFailed(false);
+    try {
+      const { login: user, repos: incoming } = await fetchAllStarsAndFootprints(activeToken);
+      if (storage.getToken() !== activeToken) return;
+      storage.setLogin(user);
+      setLogin(user);
+      await storage.syncRepos(incoming);
+      await reload();
+      showToast(t("toast.synced", { total: incoming.length, archived: incoming.filter(r => r.isArchived).length }));
+    } catch (error) {
+      setSyncFailed(true);
+      showToast(t("toast.syncFailed", { error: String(error) }));
+    } finally {
+      setSyncing(false);
     }
-  }, [syncStarsFromGithub, t]);
+  }
 
   useEffect(() => {
     if (!token || !onboarded) return;
-    (async () => {
-      const existing = await storage.listRepos();
-      if (existing.length === 0) {
-        await syncStarsFromGithub(token, false);
-      }
-      await loadRound(false);
-    })();
+    let cancelled = false;
+    storage.listRepos().then(all => {
+      if (cancelled) return;
+      const visible = all.filter(r => r.decision !== "unstarred");
+      if (visible.length) setRepos(visible);
+      else void sync(token);
+    }).catch(() => {
+      if (!cancelled) setSyncFailed(true);
+    });
+    return () => { cancelled = true; };
   }, [token, onboarded]);
 
-  useEffect(() => {
-    if (!aiConfigured || !token || cards.length === 0 || index >= cards.length) return;
-    const targets = cards
-      .slice(index, index + 3)
-      .filter((c) => !c.isAiSummary && !aiLoadingIds[c.id]);
-    if (targets.length === 0) return;
+  function patch(id: string, data: Partial<RepoRecord>) {
+    setRepos(prev => prev?.map(r => r.nameWithOwner === id ? { ...r, ...data } : r) ?? null);
+  }
 
-    const cfg = storage.getAiConfig();
-    targets.forEach((target) => {
-      setAiLoadingIds((prev) => ({ ...prev, [target.id]: true }));
-      (async () => {
-        try {
-          const repo = await storage.getRepo(target.id);
-          if (!repo) return;
-          const readme = await fetchReadmeExcerpt(token, repo.owner, repo.name);
-          const summary = await generateMemorySummary(cfg, repo, readme, locale);
-          await storage.saveAiSummary(target.id, summary);
-          setCards((prev) =>
-            prev.map((c) =>
-              c.id === target.id ? { ...c, summaryText: summary, isAiSummary: true } : c
-            )
-          );
-        } catch {
-          // Silently fall back to original description
-        } finally {
-          setAiLoadingIds((prev) => {
-            const next = { ...prev };
-            delete next[target.id];
-            return next;
-          });
-        }
-      })();
-    });
-  }, [aiConfigured, token, cards, index, aiLoadingIds, locale]);
+  async function onRead(repo: RepoRecord) {
+    const id = repo.nameWithOwner;
+    if (!token) return;
+    // Older cached stars may not have a preview URL yet.
+    if (repo.ogImageUrl === undefined) {
+      fetchRepoCover(token, repo).then(async ogImageUrl => {
+        if (storage.getToken() !== token) return;
+        await storage.saveCover(id, ogImageUrl);
+        patch(id, { ogImageUrl });
+      }).catch(() => {}); // The card has a public GitHub preview fallback.
+    }
+    if (!aiConfig || repo.aiSummary || loadingIds.has(id)) return;
+    setLoadingIds(prev => new Set(prev).add(id));
+    try {
+      const readme = await fetchReadmeExcerpt(token, repo.owner, repo.name);
+      const summary = await generateMemorySummary(aiConfig, repo, readme, locale);
+      if (storage.getToken() !== token) return;
+      await storage.saveAiSummary(id, summary);
+      patch(id, { aiSummary: summary });
+    } catch {
+      // Keep the repository description available when the provider is offline.
+    } finally {
+      setLoadingIds(prev => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
 
-  const isReady = Boolean(token && onboarded);
-  const activeCard = isReady ? (cards[index] ?? null) : null;
-  const isRoundDone = isReady && cards.length > 0 && index >= cards.length;
-  const isAllExhausted = isReady && cards.length === 0 && !syncing;
+  async function decide(id: string, decision: RepoRecord["decision"]) {
+    if (!token) {
+      setDemoChoices(prev => ({ ...prev, [id]: decision }));
+      return true;
+    }
+    try {
+      await storage.setDecision(id, decision);
+      patch(id, { decision });
+      return true;
+    } catch {
+      showToast(t("sky.saveError"));
+      return false;
+    }
+  }
 
-  const handleDecide = useCallback(
-    async (decision: "keep" | "farewell") => {
-      if (!activeCard) return;
-      const target = activeCard;
-      setExpanded(false);
-      setRoundHistory((prev) => [...prev, { card: target, decision }]);
-      setIndex((i) => i + 1);
-      await storage.setDecision(target.id, decision);
-      if (decision === "farewell") await refreshFarewell();
-    },
-    [activeCard, refreshFarewell]
-  );
-
-  const handleUndo = useCallback(async () => {
-    if (roundHistory.length === 0) return;
-    const last = roundHistory[roundHistory.length - 1];
-    setRoundHistory((prev) => prev.slice(0, -1));
-    setIndex((i) => Math.max(0, i - 1));
-    setExpanded(false);
-    await storage.setDecision(last.card.id, null);
-    await refreshFarewell();
-    showToast(t("toast.undone", { repo: `${last.card.owner}/${last.card.name}` }));
-  }, [roundHistory, refreshFarewell, showToast, t]);
-
-  const handleRestoreFromDrawer = async (id: string) => {
-    await storage.setDecision(id, "keep");
-    setRoundHistory((prev) =>
-      prev.map((h) => (h.card.id === id ? { ...h, decision: "keep" } : h))
-    );
-    await refreshFarewell();
-    showToast(t("toast.restored", { repo: id }));
-  };
-
-  const handleCommitFarewell = async () => {
-    if (!token || farewellList.length === 0) return;
+  async function commitFarewell() {
+    if (!token || committing || !farewellList.length) return;
     setCommitting(true);
     try {
-      const ids = farewellList.map((f) => f.id);
-      const res = await unstarReposBatch(token, ids);
-      for (const id of res.succeeded) {
-        await storage.setDecision(id, "unstarred");
-      }
-      await refreshFarewell();
-      showToast(
-        res.failed.length === 0
-          ? t("toast.unstarSuccess", { count: res.succeeded.length })
-          : t("toast.unstarPartial", { ok: res.succeeded.length, fail: res.failed.length })
-      );
-      if (res.failed.length === 0) setDrawerOpen(false);
+      const result = await unstarReposBatch(token, farewellList.map(f => f.id));
+      const removed = new Set(result.succeeded);
+      for (const id of removed) await storage.setDecision(id, "unstarred");
+      setRepos(prev => prev?.map(r => removed.has(r.nameWithOwner) ? { ...r, decision: "unstarred" } : r) ?? null);
+      if (result.failed.length === 0) setPanel(null);
+      showToast(result.failed.length === 0
+        ? t("toast.unstarSuccess", { count: removed.size })
+        : t("toast.unstarPartial", { ok: removed.size, fail: result.failed.length }));
     } finally {
       setCommitting(false);
     }
-  };
+  }
 
-  const handleManualSync = async () => {
-    if (!token) return;
-    await syncStarsFromGithub(token, false);
-    await loadRound(false);
-  };
+  async function restart(includeFarewell = false) {
+    if (!token) {
+      setDemoChoices({});
+      setSession(n => n + 1);
+      return;
+    }
+    await storage.resetDecisions(includeFarewell);
+    setPanel(null);
+    await reload();
+    showToast(t(includeFarewell ? "toast.progressReset" : "toast.cycleRestarted"));
+  }
 
-  const handleResetKeep = async () => {
-    await storage.resetDecisions(false);
-    setRoundNumber(1);
-    await loadRound(false);
-    showToast(t("toast.cycleRestarted"));
-  };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (drawerOpen || settingsOpen || !activeCard) return;
-      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-        e.preventDefault();
-        handleDecide("farewell");
-      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-        e.preventDefault();
-        handleDecide("keep");
-      } else if (e.key === " " || e.key === "ArrowUp") {
-        e.preventDefault();
-        setExpanded((v) => !v);
-      } else if (e.key === "z" || e.key === "Z") {
-        e.preventDefault();
-        handleUndo();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen, settingsOpen, activeCard, handleDecide, handleUndo]);
-
-  const keepCount = roundHistory.filter((h) => h.decision === "keep").length;
-  const leaveCount = roundHistory.filter((h) => h.decision === "farewell").length;
-  const progressPct = cards.length > 0 ? Math.min(100, (index / cards.length) * 100) : 0;
+  const closePanel = () => { if (!committing) setPanel(null); };
+  const enterDemo = () => { setDemo(true); closePanel(); };
+  const exitDemo = () => { setDemo(false); void restart(); };
+  const onLogin = () => setPanel("auth");
+  const onDrawer = () => setPanel("drawer");
+  const onSettings = () => setPanel("settings");
+  const refreshAi = () => setAiConfig(storage.isAiConfigured() ? storage.getAiConfig() : null);
+  const displayed = token ? repos : samples;
 
   return (
-    <>
-      <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-      </div>
-      <div className="ambient">
-        <div
-          className="ambient-orb"
-          style={{ "--accent": activeCard?.accent ?? "#178052" } as React.CSSProperties}
-        />
-      </div>
-
-      <div className="app">
-        <header className="topbar">
-          <div className="brand">
-            <div className="brand-mark">✦</div>
-            <span className="brand-name">{t("app.name")}</span>
-            {isReady && cards.length > 0 && (
-              <span className="brand-meta">
-                <span className="round-tag">{t("app.roundLabel", { round: roundNumber })}</span>
-                <span>{isRoundDone ? t("app.roundDone") : `${index + 1} / ${cards.length}`}</span>
-              </span>
-            )}
-          </div>
-
-          <div className="topbar-right">
-            {isReady && (
-              <>
-                <button
-                  className={`pill-btn ${farewellList.length > 0 ? "has-items" : ""}`}
-                  onClick={() => setDrawerOpen(true)}
-                >
-                  <span>{t("topbar.farewellList")}</span>
-                  <span className="pill-count">{farewellList.length}</span>
-                </button>
-                <button
-                  className="pill-btn"
-                  disabled={syncing}
-                  onClick={handleManualSync}
-                  title={t("topbar.syncTitle")}
-                >
-                  {syncing ? t("topbar.syncing") : t("topbar.sync")}
-                </button>
-                <button
-                  className="pill-btn icon-only"
-                  onClick={() => setSettingsOpen(true)}
-                  title={t("topbar.settingsTitle")}
-                  aria-label="Settings"
-                >
-                  ✦
-                </button>
-              </>
-            )}
-            <button
-              className="pill-btn icon-only"
-              onClick={cycleLocale}
-              title={t("topbar.langTitle")}
-              aria-label="Switch Language"
-              style={{ fontSize: 11.5, fontFamily: "var(--font-mono)" }}
-            >
-              {LOCALES[locale].short}
+    <main className="universe">
+      <header className="topbar">
+        {demo ? <button className="return" onClick={exitDemo}><ArrowLeft size={18} />{t("landing.home")}</button> : <Brand />}
+        <nav className="tools">
+          {ready && <>
+            <button className="list-btn" onClick={onDrawer} disabled={syncing} aria-label={t("topbar.farewellList")}>
+              <ListChecks size={18} /><span>{t("topbar.farewellList")}</span>{farewellList.length}
             </button>
-            <button
-              className="pill-btn icon-only"
-              onClick={() => setTheme((th) => (th === "light" ? "dark" : "light"))}
-              title={t("topbar.themeTitle")}
-              aria-label="Toggle Theme"
-            >
-              {theme === "light" ? "☾" : "☀"}
+            <button className="tool" disabled={syncing} onClick={() => sync(token)}
+              aria-label={t("topbar.syncTitle")} title={t("topbar.syncTitle")}>
+              <RefreshCw className={syncing ? "spinning" : ""} />
             </button>
-          </div>
-        </header>
-
-        <main className="stage">
-          {!isReady ? (
-            <AuthView
-              step={token ? 2 : 1}
-              login={login}
-              authError={authError}
-              onPatAuthorized={(tk, u) => {
-                storage.setToken(tk);
-                storage.setLogin(u);
-                setToken(tk);
-                setLogin(u);
-                syncStarsFromGithub(tk, true);
-              }}
-              onFinishOnboarding={() => {
-                setAiConfigured(storage.isAiConfigured());
-                setOnboarded(true);
-              }}
-            />
-          ) : syncing && cards.length === 0 ? (
-            <div className="center-card" style={{ textAlign: "center" }}>
-              <div className="center-eyebrow">{t("state.syncingEyebrow")}</div>
-              <h2 className="center-title">{t("state.syncingTitle")}</h2>
-              <p className="center-sub">{t("state.syncingSub")}</p>
-            </div>
-          ) : isAllExhausted ? (
-            <div className="center-card">
-              <div>
-                <div className="center-eyebrow">{t("state.exhaustedEyebrow")}</div>
-                <h1 className="center-title">{t("state.exhaustedTitle")}</h1>
-                <p className="center-sub">{t("state.exhaustedSub")}</p>
-              </div>
-              <div className="btn-row">
-                <button className="btn-ghost" onClick={() => setDrawerOpen(true)}>
-                  {t("state.farewellBtnCount", { count: farewellList.length })}
-                </button>
-                <button className="btn-primary" onClick={handleResetKeep}>
-                  {t("state.resetKeepBtn")}
-                </button>
-              </div>
-            </div>
-          ) : isRoundDone ? (
-            <section className="center-card">
-              <div>
-                <div className="center-eyebrow">
-                  {t("state.roundEyebrow", { round: roundNumber })}
-                </div>
-                <h1 className="center-title">
-                  {leaveCount === 0
-                    ? t("state.roundTitleAllKeep")
-                    : t("state.roundTitleMixed", { count: leaveCount })}
-                </h1>
-                <p className="center-sub">
-                  {t("state.roundSub", { count: farewellList.length })}
-                </p>
-              </div>
-
-              <div className="summary-stats">
-                <div className="stat-box">
-                  <span className="stat-num">{cards.length}</span>
-                  <span className="stat-label">{t("state.statReviewed")}</span>
-                </div>
-                <div className="stat-box">
-                  <span className="stat-num keep-c">{keepCount}</span>
-                  <span className="stat-label">{t("state.statKept")}</span>
-                </div>
-                <div className="stat-box">
-                  <span className="stat-num leave-c">{leaveCount}</span>
-                  <span className="stat-label">{t("state.statLeft")}</span>
-                </div>
-              </div>
-
-              <div className="summary-memory-line">
-                {t("state.remainingLine", { count: remainingAfterRound })}
-              </div>
-
-              <div className="btn-row">
-                <button className="btn-ghost" onClick={() => setDrawerOpen(true)}>
-                  {t("state.farewellBtnCount", { count: farewellList.length })}
-                </button>
-                <button
-                  className="btn-primary"
-                  onClick={() => (remainingAfterRound > 0 ? loadRound(true) : handleResetKeep())}
-                >
-                  {remainingAfterRound > 0
-                    ? t("state.nextRoundBtn", {
-                        count: Math.min(ROUND_SIZE, remainingAfterRound),
-                      })
-                    : t("state.restartBtn")}
-                </button>
-              </div>
-            </section>
-          ) : (
-            <div className={`card-deck ${expanded ? "is-expanded" : ""}`}>
-              {cards.slice(index, index + 3).map((c, offset) => (
-                <MemoryCard
-                  key={c.id}
-                  card={c}
-                  position={offset === 0 ? "active" : offset === 1 ? "next" : "third"}
-                  expanded={offset === 0 && expanded}
-                  aiConfigured={aiConfigured}
-                  aiLoading={Boolean(aiLoadingIds[c.id])}
-                  onToggleExpand={() => setExpanded((v) => !v)}
-                  onDecide={handleDecide}
-                  onOpenAiSettings={() => setSettingsOpen(true)}
-                />
-              ))}
-            </div>
+            <button className="tool" onClick={onSettings} disabled={syncing}
+              aria-label={t("topbar.settingsTitle")} title={t("topbar.settingsTitle")}><Settings /></button>
+          </>}
+          {!token && (demo ?
+            <button className="list-btn" onClick={onLogin} aria-label={t("landing.login")}>
+              <GithubIcon size={18} /><span>{t("landing.login")}</span>
+            </button> :
+            <a className="tool" href="https://github.com/fxaxg/keepstar" target="_blank" rel="noopener noreferrer"
+              aria-label={t("landing.repo")} title={t("landing.repo")}><GithubIcon /></a>
           )}
-        </main>
-
-        <footer className="dock-area">
-          {isReady && cards.length > 0 && (
-            <>
-              <div className="dock" style={{ opacity: isRoundDone ? 0.42 : 1 }}>
-                <button
-                  className="act-btn act-undo"
-                  disabled={roundHistory.length === 0}
-                  onClick={handleUndo}
-                  title={t("dock.undoTitle")}
-                >
-                  ↺
-                </button>
-                <button
-                  className="act-btn act-leave"
-                  disabled={isRoundDone}
-                  onClick={() => handleDecide("farewell")}
-                >
-                  ✕ {t("dock.leave")}
-                </button>
-                <button
-                  className="act-btn act-keep"
-                  disabled={isRoundDone}
-                  onClick={() => handleDecide("keep")}
-                >
-                  ★ {t("dock.keep")}
-                </button>
-              </div>
-              <div className="shortcuts-hint">
-                <span>
-                  <kbd className="kbd">←</kbd>
-                  {t("dock.hintLeave")}
-                </span>
-                <span>
-                  <kbd className="kbd">Space</kbd>
-                  {t("dock.hintExpand")}
-                </span>
-                <span>
-                  <kbd className="kbd">→</kbd>
-                  {t("dock.hintKeep")}
-                </span>
-                <span>
-                  <kbd className="kbd">Z</kbd>
-                  {t("dock.hintUndo")}
-                </span>
-              </div>
-            </>
-          )}
-        </footer>
-      </div>
-
-      <FarewellDrawer
-        open={drawerOpen}
-        items={farewellList}
-        committing={committing}
-        onClose={() => setDrawerOpen(false)}
-        onRestore={handleRestoreFromDrawer}
-        onCommitAll={handleCommitFarewell}
-      />
-
-      <SettingsModal
-        open={settingsOpen}
-        login={login}
-        onClose={() => setSettingsOpen(false)}
-        onSaved={() => {
-          setAiConfigured(storage.isAiConfigured());
-          showToast(t("toast.aiSaved"));
-        }}
-        onResetProgress={async () => {
-          await storage.resetDecisions(true);
-          setSettingsOpen(false);
-          setRoundNumber(1);
-          await loadRound(false);
-          showToast(t("toast.progressReset"));
-        }}
+          <button className="tool" onClick={() => setPanel("guide")} aria-label={t("landing.guide")} title={t("landing.guide")}><CircleHelp /></button>
+          <button className="tool" onClick={cycleLocale} aria-label={t("topbar.langTitle")} title={t("topbar.langTitle")}><Languages /></button>
+          <button className="tool" onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+            aria-label={t("topbar.themeTitle")} title={t("topbar.themeTitle")}>{theme === "light" ? <Moon /> : <Sun />}</button>
+          {soundButton}
+        </nav>
+      </header>
+      {displayed ? (
+        <Review key={session} repos={displayed} home={!token && !demo} guest={!token} login={login}
+          play={play} busy={syncing || committing} onDemo={enterDemo} onLogin={onLogin} onDrawer={onDrawer}
+          onSettings={onSettings} onRead={onRead} loadingIds={loadingIds} aiConfigured={!!aiConfig}
+          onDecision={decide} onRestart={() => restart()} />
+      ) : (
+        <>
+          <Sky repos={[]} onPet={() => play("pet")} onPick={() => {}} />
+          {!onboarded ?
+            <div className="onboarding"><AuthView step={2} login={login} onFinishOnboarding={() => {
+              refreshAi(); setOnboarded(true);
+            }} /></div> :
+            <div className="hero-copy" role="status">
+              <h1>{t(syncFailed ? "sky.syncError" : "state.syncingEyebrow")}</h1>
+              <p>{t(syncFailed ? "sky.retryHint" : "state.syncingSub")}</p>
+              {syncFailed && token && <button className="action warm" onClick={() => sync(token)}>{t("topbar.sync")}</button>}
+            </div>}
+        </>
+      )}
+      {panel === "guide" && <Guide onClose={closePanel} />}
+      {panel === "auth" && <Dialog kind="auth" label={t("auth.title")} onClose={closePanel}>
+        <AuthView step={1} authError={authError} onDemo={enterDemo} onPatAuthorized={authorize} />
+      </Dialog>}
+      <FarewellDrawer open={panel === "drawer"} items={farewellList} committing={committing}
+        onClose={closePanel} onRestore={async id => {
+          if (await decide(id, "keep")) showToast(t("toast.restored", { repo: id }));
+        }} onCommitAll={commitFarewell} />
+      <SettingsModal open={panel === "settings"} login={login} onClose={closePanel}
+        onSaved={() => { refreshAi(); showToast(t("toast.aiSaved")); }}
+        onResetProgress={() => restart(true)}
         onLogout={async () => {
           await storage.clearAll();
-          setSettingsOpen(false);
+          setPanel(null);
           setToken(null);
           setLogin(null);
           setOnboarded(false);
-          setCards([]);
-          setFarewellList([]);
-          showToast(t("toast.loggedOut"));
-        }}
-      />
-
-      {toast && <div className="toast">{toast}</div>}
-    </>
+          setRepos(null);
+          setSession(n => n + 1);
+          setToast(undefined);
+        }} />
+      {ambienceButton}
+      {toast && <div role="status" className="toast">{toast}</div>}
+    </main>
   );
 }

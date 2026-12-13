@@ -1,3 +1,4 @@
+import { Dialog } from "./Dialog";
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { storage } from "../lib/db";
@@ -45,16 +46,13 @@ export function SettingsModal({
   };
 
   return (
-    <div className="backdrop" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+    <Dialog label={t("settings.title")} onClose={onClose}>
+      <div className="modal-box">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
             <div className="drawer-title">{t("settings.title")}</div>
             <div className="drawer-sub">{t("settings.subtitle")}</div>
           </div>
-          <button className="close-btn" onClick={onClose}>
-            ✕
-          </button>
         </div>
 
         <div className="field-group">
@@ -97,37 +95,35 @@ export function SettingsModal({
           </button>
         </div>
 
-        {login && (
-          <div
-            style={{
-              borderTop: "1px solid var(--border)",
-              paddingTop: 14,
-              display: "flex",
-              flexDirection: "column",
-              gap: 10,
-              fontSize: 12.5,
-              color: "var(--text-secondary)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>{t("settings.resetLabel")}</span>
-              <button className="ai-unlock-link" onClick={onResetProgress}>
-                {t("settings.resetBtn")}
-              </button>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>{t("settings.accountLabel", { login })}</span>
-              <button
-                className="ai-unlock-link"
-                style={{ color: "var(--leave)" }}
-                onClick={onLogout}
-              >
-                {t("settings.logoutBtn")}
-              </button>
-            </div>
+        <div
+          style={{
+            borderTop: "1px solid var(--border)",
+            paddingTop: 14,
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+            fontSize: 12.5,
+            color: "var(--text-secondary)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span>{t("settings.resetLabel")}</span>
+            <button className="ai-unlock-link" onClick={onResetProgress}>
+              {t("settings.resetBtn")}
+            </button>
           </div>
-        )}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span>{login && t("settings.accountLabel", { login })}</span>
+            <button
+              className="ai-unlock-link"
+              style={{ color: "var(--leave)" }}
+              onClick={onLogout}
+            >
+              {t("settings.logoutBtn")}
+            </button>
+          </div>
+        </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

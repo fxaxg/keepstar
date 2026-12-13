@@ -1,3 +1,4 @@
+import { Dialog } from "./Dialog";
 import { useI18n } from "../i18n";
 import type { FarewellItem } from "../types";
 
@@ -22,16 +23,13 @@ export function FarewellDrawer({
   if (!open) return null;
 
   return (
-    <div className="backdrop" onClick={onClose}>
-      <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+    <Dialog kind="drawer" label={t("topbar.farewellList")} onClose={onClose}>
+      <aside className="drawer">
         <div className="drawer-header">
           <div>
             <div className="drawer-title">{t("drawer.title", { count: items.length })}</div>
             <div className="drawer-sub">{t("drawer.subtitle")}</div>
           </div>
-          <button className="close-btn" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
         </div>
 
         <div className="drawer-list">
@@ -52,7 +50,7 @@ export function FarewellDrawer({
                     {t("drawer.itemNote", { duration: item.starredDuration, lang: item.lang })}
                   </div>
                 </div>
-                <button className="restore-btn" onClick={() => onRestore(item.id)}>
+                <button className="restore-btn" disabled={committing} onClick={() => onRestore(item.id)}>
                   {t("drawer.restore")}
                 </button>
               </div>
@@ -71,6 +69,6 @@ export function FarewellDrawer({
           <div className="drawer-tip">{t("drawer.tip")}</div>
         </div>
       </aside>
-    </div>
+    </Dialog>
   );
 }

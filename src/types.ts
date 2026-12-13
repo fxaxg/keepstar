@@ -28,9 +28,8 @@ export interface RepoRecord {
   pushedAt: string;
   starredAt: string;
   isArchived: boolean;
+  ogImageUrl?: string | null;
   archivedAt: string | null;
-  ogImageUrl: string | null;
-  usesCustomOg: boolean;
   licenseSpdx: string | null;
   latestReleaseTag: string | null;
   latestReleaseAt: string | null;
@@ -56,14 +55,9 @@ export interface CardView {
   lang: string;
   langColor: string;
   stars: string;
-  gradient: string;
-  accent: string;
-  ogImage: string | null;
-  isArchived: boolean;
+  ogImageUrl: string | null;
   starredDuration: string;
   starredExact: string;
-  starredYearMonth: string;
-  isContributor: boolean;
   summaryText: string;
   isAiSummary: boolean;
   signal: DecisionSignal | null;

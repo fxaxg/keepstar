@@ -2,21 +2,23 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 function localApiPlugin(env: Record<string, string>): Plugin {
+  const tunnelHost = env.KEEPSTAR_TUNNEL_HOST;
   return {
     name: "xingliu-local-api",
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const urlObj = new URL(req.url || "/", "http://localhost:5173");
+        const viaTunnel = !!tunnelHost && req.headers.host === tunnelHost;
 
         if (urlObj.pathname === "/api/auth/login") {
           const clientId = env.GITHUB_CLIENT_ID || "";
-          if (!clientId) {
-            res.statusCode = 500;
-            res.setHeader("Content-Type", "text/plain; charset=utf-8");
-            res.end("请在 .env.local 中配置 GITHUB_CLIENT_ID 和 GITHUB_CLIENT_SECRET");
+          if (!clientId || !env.GITHUB_CLIENT_SECRET) {
+            res.statusCode = 302;
+            res.setHeader("Location", "/#auth_error=missing_oauth_config");
+            res.end();
             return;
           }
-          const origin = `http://${req.headers.host || "localhost:5173"}`;
+          const origin = viaTunnel ? `https://${tunnelHost}` : `http://${req.headers.host || "localhost:5173"}`;
           const redirectUri = `${origin}/api/auth/callback`;
           const authUrl = new URL("https://github.com/login/oauth/authorize");
           authUrl.searchParams.set("client_id", clientId);
@@ -70,6 +72,12 @@ function localApiPlugin(env: Record<string, string>): Plugin {
         }
 
         if (urlObj.pathname === "/api/ai/proxy" && req.method === "POST") {
+          // The development proxy accepts user-supplied destinations on this machine.
+          if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? "")) {
+            res.statusCode = 403;
+            res.end();
+            return;
+          }
           const chunks: Buffer[] = [];
           for await (const chunk of req) {
             chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
@@ -108,6 +116,7 @@ function localApiPlugin(env: Record<string, string>): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   return {
+    server: { allowedHosts: env.KEEPSTAR_TUNNEL_HOST ? [env.KEEPSTAR_TUNNEL_HOST] : [] },
     plugins: [react(), localApiPlugin(env)],
   };
 });

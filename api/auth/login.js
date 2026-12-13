@@ -2,8 +2,8 @@ export const config = { runtime: "edge" };
 
 export default function handler(request) {
   const clientId = process.env.GITHUB_CLIENT_ID;
-  if (!clientId) {
-    return new Response("Missing GITHUB_CLIENT_ID environment variable", { status: 500 });
+  if (!clientId || !process.env.GITHUB_CLIENT_SECRET) {
+    return Response.redirect(new URL("/#auth_error=missing_oauth_config", request.url).href, 302);
   }
   const origin = new URL(request.url).origin;
   const authUrl = new URL("https://github.com/login/oauth/authorize");

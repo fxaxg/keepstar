@@ -22,10 +22,9 @@ query($cursor: String) {
           createdAt
           pushedAt
           isArchived
+          openGraphImageUrl
           archivedAt
           stargazerCount
-          openGraphImageUrl
-          usesCustomOpenGraphImage
           primaryLanguage { name color }
           licenseInfo { spdxId }
           latestRelease { tagName publishedAt }
@@ -132,7 +131,7 @@ export async function fetchAllStarsAndFootprints(
   let login = "";
   const repos: RepoRecord[] = [];
 
-  for (let page = 0; page < 25; page++) {
+  while (true) {
     type PageData = {
       viewer: {
         login: string;
@@ -149,10 +148,9 @@ export async function fetchAllStarsAndFootprints(
               createdAt: string;
               pushedAt: string;
               isArchived: boolean;
+              openGraphImageUrl: string | null;
               archivedAt: string | null;
               stargazerCount: number;
-              openGraphImageUrl: string | null;
-              usesCustomOpenGraphImage: boolean;
               primaryLanguage: { name: string; color: string | null } | null;
               licenseInfo: { spdxId: string | null } | null;
               latestRelease: { tagName: string; publishedAt: string | null } | null;
@@ -183,9 +181,8 @@ export async function fetchAllStarsAndFootprints(
         pushedAt: n.pushedAt,
         starredAt: edge.starredAt,
         isArchived: Boolean(n.isArchived),
-        archivedAt: n.archivedAt,
         ogImageUrl: n.openGraphImageUrl,
-        usesCustomOg: Boolean(n.usesCustomOpenGraphImage),
+        archivedAt: n.archivedAt,
         licenseSpdx: n.licenseInfo?.spdxId ?? null,
         latestReleaseTag: n.latestRelease?.tagName ?? null,
         latestReleaseAt: n.latestRelease?.publishedAt ?? null,
@@ -199,7 +196,8 @@ export async function fetchAllStarsAndFootprints(
       });
     }
 
-    if (!conn.pageInfo.hasNextPage || !conn.pageInfo.endCursor) break;
+    if (!conn.pageInfo.hasNextPage) break;
+    if (!conn.pageInfo.endCursor || conn.pageInfo.endCursor === cursor) throw new Error("Incomplete Star list");
     cursor = conn.pageInfo.endCursor;
   }
 
@@ -278,6 +276,15 @@ export async function fetchAllStarsAndFootprints(
   }
 
   return { login, repos };
+}
+
+export async function fetchRepoCover(token: string, repo: RepoRecord) {
+  const result = await runGraphql<{ repository: { openGraphImageUrl: string | null } }>(
+    token,
+    "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){openGraphImageUrl}}",
+    { owner: repo.owner, name: repo.name }
+  );
+  return result.repository.openGraphImageUrl;
 }
 
 export async function fetchReadmeExcerpt(

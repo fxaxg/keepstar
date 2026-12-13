@@ -23,6 +23,21 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+// Decisions and AI recaps can finish together. Merge inside one transaction.
+async function patchRepo(id: string, patch: Partial<RepoRecord>): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_REPOS, "readwrite");
+    const store = tx.objectStore(STORE_REPOS);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (req.result) store.put({ ...req.result, ...patch });
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 export const storage = {
   getToken: () => localStorage.getItem(LS_TOKEN),
   setToken: (t: string) => localStorage.setItem(LS_TOKEN, t),
@@ -75,17 +90,7 @@ export const storage = {
     });
   },
 
-  async getRepo(id: string): Promise<RepoRecord | null> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_REPOS, "readonly");
-      const req = tx.objectStore(STORE_REPOS).get(id);
-      req.onsuccess = () => resolve((req.result as RepoRecord | undefined) ?? null);
-      req.onerror = () => reject(req.error);
-    });
-  },
-
-  async upsertRepos(incoming: RepoRecord[]): Promise<void> {
+  async syncRepos(incoming: RepoRecord[]): Promise<void> {
     const existing = await this.listRepos();
     const existingMap = new Map(existing.map((r) => [r.nameWithOwner, r]));
 
@@ -93,8 +98,15 @@ export const storage = {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_REPOS, "readwrite");
       const store = tx.objectStore(STORE_REPOS);
+      const ids = new Set(incoming.map(r => r.nameWithOwner));
+      for (const repo of existing) {
+        if (!ids.has(repo.nameWithOwner) && repo.decision !== "unstarred") {
+          store.put({ ...repo, decision: "unstarred" });
+        }
+      }
       for (const item of incoming) {
-        const old = existingMap.get(item.nameWithOwner);
+        const previous = existingMap.get(item.nameWithOwner);
+        const old = previous?.decision === "unstarred" ? undefined : previous;
         store.put({
           ...item,
           aiSummary: old?.aiSummary ?? item.aiSummary ?? null,
@@ -108,31 +120,15 @@ export const storage = {
   },
 
   async setDecision(id: string, decision: "keep" | "farewell" | "unstarred" | null): Promise<void> {
-    const repo = await this.getRepo(id);
-    if (!repo) return;
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_REPOS, "readwrite");
-      tx.objectStore(STORE_REPOS).put({
-        ...repo,
-        decision,
-        decidedAt: decision ? new Date().toISOString() : null,
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    await patchRepo(id, { decision, decidedAt: decision ? new Date().toISOString() : null });
+  },
+
+  async saveCover(id: string, ogImageUrl: string | null) {
+    await patchRepo(id, { ogImageUrl });
   },
 
   async saveAiSummary(id: string, summary: string): Promise<void> {
-    const repo = await this.getRepo(id);
-    if (!repo) return;
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_REPOS, "readwrite");
-      tx.objectStore(STORE_REPOS).put({ ...repo, aiSummary: summary });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    await patchRepo(id, { aiSummary: summary });
   },
 
   async resetDecisions(includeFarewell: boolean): Promise<void> {
