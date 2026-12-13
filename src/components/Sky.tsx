@@ -211,49 +211,94 @@ export function Sky({
   }, [selected?.nameWithOwner, advancing]);
 
   const { width, height } = bounds;
-  const points = useMemo(() => layoutStars(repos.length, width, height), [repos.length, width, height]);
+  const layoutKey = useMemo(() => repos.map(r => r.starredAt).join("|"), [repos]);
+  const { points, clusters } = useMemo(
+    () => layoutStars(layoutKey ? layoutKey.split("|") : [], width, height),
+    [layoutKey, width, height]
+  );
 
-  // Precompute index lookup and timestamps so hover/click stays O(1) for lookup and avoids Date.parse churn.
+  // Precompute index lookup so hover/click stays O(1).
   const indexById = useMemo(() => {
     const map = new Map<string, number>();
     repos.forEach((r, i) => map.set(r.nameWithOwner, i));
     return map;
   }, [repos]);
 
-  const starredMs = useMemo(() => repos.map(r => Date.parse(r.starredAt)), [repos]);
-
   const index = selected ? indexById.get(selected.nameWithOwner) : hover;
   const point = index != null && (selected || !repos[index]?.decision) ? points[index] : undefined;
   const repo = point && index != null ? repos[index] : undefined;
+  const activeCluster = point ? clusters[point.clusterId] : undefined;
 
   const related = useMemo(() => {
-    if (!repo || !point || index == null) return [];
-    const date = starredMs[index];
-    if (!Number.isFinite(date)) return [];
-    const matches: Array<{ index: number; repo: RepoRecord; point: StarPoint; diff: number; dist: number }> = [];
-    for (let i = 0; i < repos.length; i++) {
-      if (i === index) continue;
-      const other = repos[i];
-      if (other.decision === "unstarred") continue;
-      if (!selected && other.decision) continue;
-      const diff = Math.abs(starredMs[i] - date);
-      if (diff <= 7 * 86400000) {
-        const p = points[i];
-        if (p) {
-          matches.push({ index: i, repo: other, point: p, diff, dist: Math.hypot(p.x - point.x, p.y - point.y) });
-        }
-      }
-    }
-    return matches
-      .sort((a, b) => (selected ? a.diff - b.diff || a.dist - b.dist : a.dist - b.dist))
-      .slice(0, 5);
-  }, [point, repo, index, points, repos, starredMs, selected]);
+    if (!activeCluster || index == null) return [];
+    return activeCluster.memberIndices
+      .filter(i => {
+        if (i === index) return false;
+        const other = repos[i];
+        if (!other || other.decision === "unstarred") return false;
+        if (!selected && other.decision) return false;
+        return Boolean(points[i]);
+      })
+      .map(i => ({ index: i, repo: repos[i], point: points[i] }));
+  }, [activeCluster, index, points, repos, selected]);
+
+  const clusterEdges = useMemo(() => {
+    if (!activeCluster) return [];
+    const visible = new Set<number>();
+    if (index != null) visible.add(index);
+    for (const item of related) visible.add(item.index);
+    return activeCluster.edges
+      .filter(e => visible.has(e.a) && visible.has(e.b))
+      .map(e => {
+        const pa = points[e.a];
+        const pb = points[e.b];
+        const dx = pb.x - pa.x;
+        const dy = pb.y - pa.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 1) return null;
+        const ux = dx / len;
+        const uy = dy / len;
+        // Stellarium-style breathing gap so constellation lines stop cleanly outside star cores.
+        const trimA = Math.min(len * .35, pa.size * .55 + 4);
+        const trimB = Math.min(len * .35, pb.size * .55 + 4);
+        if (len <= trimA + trimB + 2) return null;
+        return {
+          a: e.a,
+          b: e.b,
+          x1: pa.x + ux * trimA,
+          y1: pa.y + uy * trimA,
+          x2: pb.x - ux * trimB,
+          y2: pb.y - uy * trimB,
+        };
+      })
+      .filter((e): e is NonNullable<typeof e> => e !== null);
+  }, [activeCluster, index, related, points]);
 
   const isDesktopSplit = width > 960;
 
+  const starZoom = useMemo(() => {
+    if (!selected || !point || !width || !height) return 1;
+    const baseZoom = isDesktopSplit ? 2.15 : 1.75;
+    if (!activeCluster || activeCluster.memberIndices.length < 2) return baseZoom;
+    const spanX = Math.max(40, activeCluster.maxX - activeCluster.minX + 70);
+    const spanY = Math.max(40, activeCluster.maxY - activeCluster.minY + 70);
+    if (isDesktopSplit) {
+      const cardW = Math.min(462, width * .44);
+      const rightGap = Math.max(28, Math.min(220, width * .12));
+      const openW = Math.max(260, width - cardW - rightGap);
+      const fitZoom = Math.min((openW * .76) / spanX, (height * .66) / spanY);
+      return Math.max(1.45, Math.min(baseZoom, fitZoom));
+    }
+    return baseZoom;
+  }, [selected, point, width, height, isDesktopSplit, activeCluster]);
+
   function camera(layer: "dust" | "stars") {
     if (!selected || !point || !width || !height) return "translate3d(0px,0px,0px) scale(1)";
-    const zoom = layer === "dust" ? 1.32 : (isDesktopSplit ? 2.15 : 1.75);
+    const zoom = layer === "dust" ? 1.3 : starZoom;
+    const hasCluster = Boolean(activeCluster && activeCluster.memberIndices.length > 1 && isDesktopSplit);
+    const focusX = hasCluster && activeCluster ? point.x * .62 + activeCluster.centerX * .38 : point.x;
+    const focusY = hasCluster && activeCluster ? point.y * .62 + activeCluster.centerY * .38 : point.y;
+
     let targetX = width * .5;
     let targetY = height * .145;
     if (isDesktopSplit) {
@@ -263,7 +308,7 @@ export function Sky({
       targetX = openW * .56;
       targetY = height * .46;
     }
-    return `translate3d(${targetX - point.x * zoom}px,${targetY - point.y * zoom}px,0) scale(${zoom})`;
+    return `translate3d(${targetX - focusX * zoom}px,${targetY - focusY * zoom}px,0) scale(${zoom})`;
   }
 
   function starAt(target: EventTarget) {
@@ -273,7 +318,7 @@ export function Sky({
 
   const gaze = point && width ? (isDesktopSplit && selected ? -0.35 : point.x * 2 / width - 1) : 0;
   const selectedStatus = selected ? starStatus(selected) : "";
-  const scaleInv = isDesktopSplit ? 1 / 2.15 : 1 / 1.75;
+  const scaleInv = 1 / Math.max(1, starZoom);
 
   return (
     <>
@@ -318,42 +363,45 @@ export function Sky({
         <Field repos={repos} points={points} width={width} login={login} />
         {point && (
           <svg className="threads" width="100%" height="100%" aria-hidden={!selected}>
-            {related.map(item => {
-              const id = item.repo.nameWithOwner;
-              const active = hoveredCompanionId === id;
+            {clusterEdges.map(edge => {
+              const repoA = repos[edge.a];
+              const repoB = repos[edge.b];
+              const targetRepo = edge.a === index ? repoB : edge.b === index ? repoA : repoB;
+              const targetId = targetRepo.nameWithOwner;
+              const active = hoveredCompanionId === repoA.nameWithOwner || hoveredCompanionId === repoB.nameWithOwner;
               return (
-                <g key={id}>
+                <g key={`${edge.a}-${edge.b}`}>
                   <line
                     className={active ? "active" : undefined}
-                    x1={point.x}
-                    y1={point.y}
-                    x2={item.point.x}
-                    y2={item.point.y}
+                    x1={edge.x1}
+                    y1={edge.y1}
+                    x2={edge.x2}
+                    y2={edge.y2}
                   />
                   {selected && (
                     <line
                       className="thread-hit"
-                      x1={point.x}
-                      y1={point.y}
-                      x2={item.point.x}
-                      y2={item.point.y}
+                      x1={edge.x1}
+                      y1={edge.y1}
+                      x2={edge.x2}
+                      y2={edge.y2}
                       strokeWidth={16 * scaleInv}
                       onPointerEnter={e => {
-                        onHoverCompanion?.(id);
-                        setThreadTip({ id, name: item.repo.name, x: e.clientX, y: e.clientY });
+                        onHoverCompanion?.(targetId);
+                        setThreadTip({ id: targetId, name: targetRepo.name, x: e.clientX, y: e.clientY });
                       }}
                       onPointerMove={e => {
-                        setThreadTip({ id, name: item.repo.name, x: e.clientX, y: e.clientY });
+                        setThreadTip({ id: targetId, name: targetRepo.name, x: e.clientX, y: e.clientY });
                       }}
                       onPointerLeave={() => {
-                        setThreadTip(prev => (prev?.id === id ? null : prev));
+                        setThreadTip(prev => (prev?.id === targetId ? null : prev));
                         onHoverCompanion?.(undefined);
                       }}
                       onClick={e => {
                         e.stopPropagation();
                         setThreadTip(null);
                         onHoverCompanion?.(undefined);
-                        onPick(id);
+                        onPick(targetId);
                       }}
                     />
                   )}
@@ -362,6 +410,19 @@ export function Sky({
             })}
             <circle cx={point.x} cy={point.y} r={point.size / 2 + 6} fill="none" />
           </svg>
+        )}
+        {selected && activeCluster && activeCluster.label && related.length > 0 && (
+          <span
+            className="constellation-caption"
+            style={{
+              left: activeCluster.centerX,
+              top: activeCluster.maxY + 26,
+              "--inv-scale": scaleInv,
+            } as CSSProperties}
+            aria-hidden="true"
+          >
+            {activeCluster.label}
+          </span>
         )}
         {selected && point && (
           <>

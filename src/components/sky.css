@@ -41,14 +41,26 @@
   7% { opacity: .92; }
   16%, 100% { transform: translateX(132%); opacity: 0; }
 }
-.threads { stroke: #fff4c68a; stroke-width: 1; }
+.threads { stroke: #d7e6ff94; stroke-width: 1; stroke-linecap: round; }
 .threads line { animation: fade-in .4s ease; transition: stroke .22s, stroke-width .22s; }
 .threads line.active { stroke: #ffe99e; stroke-width: 1.8; filter: drop-shadow(0 0 4px #ffe49c99); }
+.threads circle { stroke: #fff4c694; stroke-width: 1; }
 .threads line.thread-hit {
   stroke: transparent;
   pointer-events: stroke;
   cursor: pointer;
   animation: none;
+}
+.constellation-caption {
+  position: absolute;
+  transform: translateX(-50%) scale(var(--inv-scale, 0.5));
+  transform-origin: top center;
+  font: italic 500 12px/1 Georgia, serif;
+  letter-spacing: 0.24em;
+  color: rgba(215, 232, 255, 0.58);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 2;
 }
 .thread-tooltip {
   position: fixed;
