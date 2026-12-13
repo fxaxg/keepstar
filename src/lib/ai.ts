@@ -24,11 +24,67 @@ Rules:
 4. Warm, grounded, insightful tone — never preachy, never telling the user what to decide.
 5. Output plain text only, no quotes, headings, or markdown.`;
 
+function cleanQuotes(text: string): string {
+  return text.trim().replace(/^["「]|["」]$/g, "");
+}
+
+function buildDisableThinkingParams(baseUrl: string, model: string): Record<string, unknown> {
+  const url = baseUrl.toLowerCase();
+  const m = model.toLowerCase();
+  if (url.includes("generativelanguage.googleapis.com") || m.includes("gemini") || m.startsWith("gpt-5") || /^o\d/.test(m)) {
+    return { reasoning_effort: "none" };
+  }
+  if (url.includes("volces.com") || url.includes("ark.") || m.includes("doubao") || m.includes("glm")) {
+    return { thinking: { type: "disabled" } };
+  }
+  return { enable_thinking: false };
+}
+
+async function sendCompletion(
+  cfg: AiConfig,
+  payload: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<Response> {
+  const endpoint = `${cfg.baseUrl.trim().replace(/\/+$/, "")}/chat/completions`;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Accept: "text/event-stream, application/json",
+  };
+  if (cfg.apiKey.trim()) headers.Authorization = `Bearer ${cfg.apiKey.trim()}`;
+
+  try {
+    return await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return await fetch("/api/ai/proxy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        baseUrl: cfg.baseUrl.trim(),
+        apiKey: cfg.apiKey.trim(),
+        payload,
+      }),
+      signal,
+    });
+  }
+}
+
+export interface StreamOptions {
+  onDelta?: (partial: string) => void;
+  signal?: AbortSignal;
+}
+
 export async function generateMemorySummary(
   cfg: AiConfig,
   repo: RepoRecord,
   readmeExcerpt: string,
-  locale: LocaleCode
+  locale: LocaleCode,
+  options?: StreamOptions
 ): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);
   const userPayload = JSON.stringify({
@@ -44,49 +100,75 @@ export async function generateMemorySummary(
     readme_excerpt: readmeExcerpt,
   });
 
-  const body = {
+  const baseBody: Record<string, unknown> = {
     model: cfg.model.trim(),
     temperature: 0.5,
-    max_tokens: 180,
+    max_tokens: cfg.enableThinking ? 1024 : 220,
+    stream: true,
     messages: [
       { role: "system", content: locale === "zh-CN" ? SYSTEM_PROMPT_ZH : SYSTEM_PROMPT_EN },
       { role: "user", content: userPayload },
     ],
   };
 
-  const endpoint = `${cfg.baseUrl.trim().replace(/\/+$/, "")}/chat/completions`;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (cfg.apiKey.trim()) headers.Authorization = `Bearer ${cfg.apiKey.trim()}`;
+  const disableThinking = !cfg.enableThinking;
+  const extraParams = disableThinking ? buildDisableThinkingParams(cfg.baseUrl, cfg.model) : {};
 
-  let resp: Response;
-  try {
-    resp = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-  } catch {
-    resp = await fetch("/api/ai/proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        baseUrl: cfg.baseUrl.trim(),
-        apiKey: cfg.apiKey.trim(),
-        payload: body,
-      }),
-    });
+  let resp = await sendCompletion(cfg, { ...baseBody, ...extraParams }, options?.signal);
+
+  // Some strict OpenAI-compatible endpoints reject provider-specific thinking flags with 400/422.
+  if (disableThinking && (resp.status === 400 || resp.status === 422)) {
+    resp = await sendCompletion(cfg, baseBody, options?.signal);
   }
 
   if (!resp.ok) {
     throw new Error(`AI API error (${resp.status})`);
   }
 
+  const contentType = resp.headers.get("content-type") || "";
+  if (contentType.includes("text/event-stream") && resp.body) {
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let full = "";
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const dataStr = trimmed.slice(5).trim();
+        if (!dataStr || dataStr === "[DONE]") continue;
+        try {
+          const parsed = JSON.parse(dataStr) as {
+            choices?: Array<{ delta?: { content?: string | null }; message?: { content?: string | null } }>;
+          };
+          const delta = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content;
+          if (delta) {
+            full += delta;
+            options?.onDelta?.(full.replace(/^["「]/, ""));
+          }
+        } catch {
+          // Ignore malformed keep-alive or partial SSE frames.
+        }
+      }
+    }
+
+    const content = cleanQuotes(full);
+    if (!content) throw new Error("Empty AI response");
+    return content;
+  }
+
   const data = (await resp.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
-  const content = data.choices?.[0]?.message?.content
-    ?.trim()
-    .replace(/^["「]|["」]$/g, "");
+  const content = cleanQuotes(data.choices?.[0]?.message?.content ?? "");
   if (!content) throw new Error("Empty AI response");
+  options?.onDelta?.(content);
   return content;
 }

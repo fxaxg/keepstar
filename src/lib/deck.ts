@@ -226,7 +226,7 @@ export function toCardView(
   const starredExact = starredDt
     ? `${starredDt.getFullYear()}-${pad2(starredDt.getMonth() + 1)}-${pad2(
         starredDt.getDate()
-      )} ${pad2(starredDt.getHours())}:${pad2(starredDt.getMinutes())} · ${
+      )} · ${
         isZh
           ? `${WEEKDAYS_ZH[starredDt.getDay()]}${periodText(starredDt.getHours(), locale)}`
           : `${WEEKDAYS_EN[starredDt.getDay()]} ${periodText(starredDt.getHours(), locale)}`
@@ -247,11 +247,14 @@ export function toCardView(
   const companions = starredDt
     ? allRepos
         .filter((o) => o.nameWithOwner !== repo.nameWithOwner && o.decision !== "unstarred")
-        .filter((o) => {
+        .map((o) => {
           const odt = parseDate(o.starredAt);
-          return odt ? Math.abs(odt.getTime() - starredDt.getTime()) <= 7 * 86400000 : false;
+          const diff = odt ? Math.abs(odt.getTime() - starredDt.getTime()) : Infinity;
+          return { id: o.nameWithOwner, name: o.name, diff };
         })
-        .map((o) => o.name)
+        .filter((o) => o.diff <= 7 * 86400000)
+        .sort((a, b) => a.diff - b.diff)
+        .map(({ id, name }) => ({ id, name }))
     : [];
 
   const contextQuote =
@@ -259,9 +262,11 @@ export function toCardView(
       ? isZh
         ? `${starredYearMonth}那一周，你还点亮了 ${companions
             .slice(0, 3)
+            .map((c) => c.name)
             .join("、")}${companions.length > 3 ? ` 等 ${companions.length} 个项目` : ""}。`
         : `That same week in ${starredYearMonth}, you also starred ${companions
             .slice(0, 3)
+            .map((c) => c.name)
             .join(", ")} (${companions.length} total).`
       : isZh
         ? `${starredExact}，你点亮了这颗星。`
@@ -339,6 +344,8 @@ export function toCardView(
     ogImageUrl: repo.ogImageUrl ?? null,
     starredDuration: fmtDuration(daysStarred, locale),
     starredExact,
+    starredYearMonth,
+    companions,
     summaryText,
     isAiSummary: hasAi,
     signal: computePrimarySignal(repo, viewerLogin, now, locale),

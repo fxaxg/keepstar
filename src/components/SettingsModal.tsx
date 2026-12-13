@@ -24,6 +24,7 @@ export function SettingsModal({
   const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
   const [model, setModel] = useState("gpt-4o-mini");
   const [apiKey, setApiKey] = useState("");
+  const [enableThinking, setEnableThinking] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -31,6 +32,7 @@ export function SettingsModal({
     setBaseUrl(cfg.baseUrl);
     setModel(cfg.model);
     setApiKey(cfg.apiKey);
+    setEnableThinking(Boolean(cfg.enableThinking));
   }, [open]);
 
   if (!open) return null;
@@ -40,6 +42,7 @@ export function SettingsModal({
       baseUrl: baseUrl.trim(),
       model: model.trim(),
       apiKey: apiKey.trim(),
+      enableThinking,
     });
     onSaved();
     onClose();
@@ -85,6 +88,18 @@ export function SettingsModal({
             placeholder="sk-..."
           />
         </div>
+
+        <label className="toggle-row">
+          <span className="toggle-copy">
+            <span className="toggle-title">{t("settings.thinkingLabel")}</span>
+            <span className="toggle-hint">{t("settings.thinkingHint")}</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={enableThinking}
+            onChange={(e) => setEnableThinking(e.target.checked)}
+          />
+        </label>
 
         <div className="btn-row">
           <button className="btn-ghost" onClick={onClose}>

@@ -17,9 +17,20 @@ export async function onRequestPost({ request }) {
       body: JSON.stringify(payload),
     });
 
+    const contentType = upstream.headers.get("content-type") || "application/json; charset=utf-8";
+    if (upstream.ok && (payload?.stream || contentType.includes("text/event-stream"))) {
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: {
+          "Content-Type": contentType,
+          "Cache-Control": "no-cache, no-transform",
+        },
+      });
+    }
+
     return new Response(await upstream.text(), {
       status: upstream.status,
-      headers: { "Content-Type": "application/json; charset=utf-8" },
+      headers: { "Content-Type": contentType },
     });
   } catch (err) {
     return new Response(JSON.stringify({ error: String(err) }), {

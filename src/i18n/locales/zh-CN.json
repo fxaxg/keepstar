@@ -9,6 +9,8 @@
     "syncing": "同步中…",
     "syncTitle": "从 GitHub 重新拉取最新 Star",
     "settingsTitle": "AI 与账号设置",
+    "dustTitle": "调节背景星尘亮度",
+    "dustLabel": "星尘亮度",
     "themeTitle": "切换浅色 / 深色模式",
     "langTitle": "切换语言 (中文 / English)"
   },
@@ -93,6 +95,8 @@
     "baseUrl": "Base URL",
     "model": "Model",
     "apiKey": "API Key",
+    "thinkingLabel": "开启模型思考模式",
+    "thinkingHint": "默认关闭以获得最快的流式首字输出",
     "cancel": "取消",
     "save": "保存配置",
     "resetLabel": "整理进度",

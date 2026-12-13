@@ -9,6 +9,8 @@
     "syncing": "Syncing…",
     "syncTitle": "Sync latest stars from GitHub",
     "settingsTitle": "AI & Account Settings",
+    "dustTitle": "Adjust background stardust brightness",
+    "dustLabel": "Stardust",
     "themeTitle": "Toggle light / dark theme",
     "langTitle": "Switch language (中文 / English)"
   },
@@ -93,6 +95,8 @@
     "baseUrl": "Base URL",
     "model": "Model",
     "apiKey": "API Key",
+    "thinkingLabel": "Enable reasoning / thinking mode",
+    "thinkingHint": "Off by default for fastest streaming response",
     "cancel": "Cancel",
     "save": "Save",
     "resetLabel": "Review progress",

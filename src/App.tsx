@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CircleHelp, Languages, ListChecks, Moon, RefreshCw, Settings, Sun } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, CircleHelp, Languages, ListChecks, Moon, RefreshCw, Settings, Sparkles, Sun } from "lucide-react";
 import { useSound } from "./components/Ambience";
 import { AuthView } from "./components/AuthView";
 import { Brand, GithubIcon } from "./components/Brand";
@@ -41,6 +41,12 @@ export default function App() {
   const [committing, setCommitting] = useState(false);
   const [toast, setToast] = useState<string>();
   const [loadingIds, setLoadingIds] = useState(new Set<string>());
+  const [streamingSummaries, setStreamingSummaries] = useState<Record<string, string>>({});
+  const [dustBrightness, setDustBrightness] = useState(storage.getDustBrightness);
+  const [dustMenuOpen, setDustMenuOpen] = useState(false);
+  const loadingIdsRef = useRef(loadingIds);
+  loadingIdsRef.current = loadingIds;
+  const dustMenuRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number>(0);
   const ready = !!token && onboarded;
   const farewellList = useMemo(() => (repos ?? []).filter(r => r.decision === "farewell")
@@ -56,6 +62,26 @@ export default function App() {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("keepstar_theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    storage.setDustBrightness(dustBrightness);
+  }, [dustBrightness]);
+
+  useEffect(() => {
+    if (!dustMenuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!dustMenuRef.current?.contains(e.target as Node)) setDustMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDustMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [dustMenuOpen]);
 
   function authorize(tk: string, user?: string) {
     storage.setToken(tk);
@@ -132,7 +158,7 @@ export default function App() {
     setRepos(prev => prev?.map(r => r.nameWithOwner === id ? { ...r, ...data } : r) ?? null);
   }
 
-  async function onRead(repo: RepoRecord) {
+  const onRead = useCallback(async (repo: RepoRecord) => {
     const id = repo.nameWithOwner;
     if (!token) return;
     // Older cached stars may not have a preview URL yet.
@@ -143,24 +169,35 @@ export default function App() {
         patch(id, { ogImageUrl });
       }).catch(() => {}); // The card has a public GitHub preview fallback.
     }
-    if (!aiConfig || repo.aiSummary || loadingIds.has(id)) return;
+    if (!aiConfig || repo.aiSummary || loadingIdsRef.current.has(id)) return;
     setLoadingIds(prev => new Set(prev).add(id));
     try {
       const readme = await fetchReadmeExcerpt(token, repo.owner, repo.name);
-      const summary = await generateMemorySummary(aiConfig, repo, readme, locale);
+      const summary = await generateMemorySummary(aiConfig, repo, readme, locale, {
+        onDelta: (partial) => {
+          if (storage.getToken() !== token) return;
+          setStreamingSummaries(prev => (prev[id] === partial ? prev : { ...prev, [id]: partial }));
+        },
+      });
       if (storage.getToken() !== token) return;
       await storage.saveAiSummary(id, summary);
       patch(id, { aiSummary: summary });
     } catch {
       // Keep the repository description available when the provider is offline.
     } finally {
+      setStreamingSummaries(prev => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       setLoadingIds(prev => {
         const next = new Set(prev);
         next.delete(id);
         return next;
       });
     }
-  }
+  }, [token, aiConfig, locale]);
 
   async function decide(id: string, decision: RepoRecord["decision"]) {
     if (!token) {
@@ -240,6 +277,34 @@ export default function App() {
           )}
           <button className="tool" onClick={() => setPanel("guide")} aria-label={t("landing.guide")} title={t("landing.guide")}><CircleHelp /></button>
           <button className="tool" onClick={cycleLocale} aria-label={t("topbar.langTitle")} title={t("topbar.langTitle")}><Languages /></button>
+          <div className="dust-control" ref={dustMenuRef}>
+            <button
+              className={`tool${dustMenuOpen ? " active" : ""}`}
+              onClick={() => setDustMenuOpen(v => !v)}
+              aria-label={t("topbar.dustTitle")}
+              aria-expanded={dustMenuOpen}
+              title={t("topbar.dustTitle")}
+            >
+              <Sparkles />
+            </button>
+            {dustMenuOpen && (
+              <div className="dust-popover" role="group" aria-label={t("topbar.dustTitle")}>
+                <div className="dust-popover-head">
+                  <span>{t("topbar.dustLabel")}</span>
+                  <span>{Math.round(dustBrightness * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.6}
+                  step={0.05}
+                  value={dustBrightness}
+                  onChange={e => setDustBrightness(Number(e.target.value))}
+                  aria-label={t("topbar.dustLabel")}
+                />
+              </div>
+            )}
+          </div>
           <button className="tool" onClick={() => setTheme(theme === "light" ? "dark" : "light")}
             aria-label={t("topbar.themeTitle")} title={t("topbar.themeTitle")}>{theme === "light" ? <Moon /> : <Sun />}</button>
           {soundButton}
@@ -248,11 +313,13 @@ export default function App() {
       {displayed ? (
         <Review key={session} repos={displayed} home={!token && !demo} guest={!token} login={login}
           play={play} busy={syncing || committing} onDemo={enterDemo} onLogin={onLogin} onDrawer={onDrawer}
-          onSettings={onSettings} onRead={onRead} loadingIds={loadingIds} aiConfigured={!!aiConfig}
+          onSettings={onSettings} onRead={onRead} loadingIds={loadingIds}
+          streamingSummaries={streamingSummaries} dustBrightness={dustBrightness}
+          aiConfigured={!!aiConfig}
           onDecision={decide} onRestart={() => restart()} />
       ) : (
         <>
-          <Sky repos={[]} onPet={() => play("pet")} onPick={() => {}} />
+          <Sky repos={[]} dustBrightness={dustBrightness} onPet={() => play("pet")} onPick={() => {}} />
           {!onboarded ?
             <div className="onboarding"><AuthView step={2} login={login} onFinishOnboarding={() => {
               refreshAi(); setOnboarded(true);

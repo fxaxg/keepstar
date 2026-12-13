@@ -7,10 +7,13 @@ import type { CardView } from "../types";
 
 interface MemoryCardProps {
   card: CardView;
-  status: string;
   expanded: boolean;
   aiConfigured: boolean;
   aiLoading: boolean;
+  aiStreamingText?: string;
+  hoveredCompanionId?: string;
+  onSelectCompanion?: (id: string) => void;
+  onHoverCompanion?: (id: string | undefined) => void;
   onToggleExpand: () => void;
   onDecide: (decision: "keep" | "farewell") => void;
   onOpenAiSettings?: () => void;
@@ -46,15 +49,18 @@ const signalIcons = { danger: Archive, warn: Moon, gold: Sparkles, alive: Activi
 
 export function MemoryCard({
   card,
-  status,
   expanded,
   aiConfigured,
   aiLoading,
+  aiStreamingText,
+  hoveredCompanionId,
+  onSelectCompanion,
+  onHoverCompanion,
   onToggleExpand,
   onDecide,
   onOpenAiSettings,
 }: MemoryCardProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (body.current) body.current.scrollTop = expanded ? body.current.scrollHeight : 0;
@@ -122,7 +128,6 @@ export function MemoryCard({
               {t("card.starredAtTooltip", { exact: card.starredExact })}
             </span>
           </div>
-          <span className={`status-label ${status}`}>{t("sky." + status)}</span>
         </div>
 
         <div className="repo-visual">
@@ -142,7 +147,44 @@ export function MemoryCard({
           </div>
         </div>
 
-        <p className="context-quote">{card.contextQuote}</p>
+        {card.companions.length > 0 ? (
+          <div className="context-quote companions-quote">
+            <span>
+              {locale === "zh-CN"
+                ? `${card.starredYearMonth}那一周，你还点亮了`
+                : `That week in ${card.starredYearMonth}, you also starred`}
+            </span>
+            <span className="companion-chips">
+              {card.companions.slice(0, 5).map((comp) => (
+                <button
+                  key={comp.id}
+                  type="button"
+                  className={`companion-chip${hoveredCompanionId === comp.id ? " active" : ""}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseEnter={() => onHoverCompanion?.(comp.id)}
+                  onMouseLeave={() => onHoverCompanion?.(undefined)}
+                  onFocus={() => onHoverCompanion?.(comp.id)}
+                  onBlur={() => onHoverCompanion?.(undefined)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelectCompanion?.(comp.id);
+                  }}
+                >
+                  {comp.name}
+                </button>
+              ))}
+              {card.companions.length > 5 && (
+                <span className="companion-more">
+                  {locale === "zh-CN"
+                    ? `等 ${card.companions.length} 个项目`
+                    : `+${card.companions.length - 5} more`}
+                </span>
+              )}
+            </span>
+          </div>
+        ) : (
+          <p className="context-quote">{card.contextQuote}</p>
+        )}
 
         {card.signal && (
           <div className={`signal-card ${card.signal.kind}`}>
@@ -159,20 +201,29 @@ export function MemoryCard({
         <div className="ai-summary">
           <div className="ai-label-row">
             <span className="ai-label">
-              {(card.isAiSummary || aiLoading) && <Sparkles size={14} />}
+              {(card.isAiSummary || aiLoading || Boolean(aiStreamingText)) && <Sparkles size={14} />}
               {card.isAiSummary
                 ? t("card.aiLabelReady")
-                : aiLoading
+                : aiLoading || aiStreamingText
                   ? t("card.aiLabelLoading")
                   : t("card.aiLabelFallback")}
             </span>
-            {onOpenAiSettings && !aiConfigured && !card.isAiSummary && (
+            {onOpenAiSettings && !aiConfigured && !card.isAiSummary && !aiStreamingText && (
               <button className="ai-unlock-link" onClick={onOpenAiSettings}>
                 {t("card.aiUnlockLink")}
               </button>
             )}
           </div>
-          <p className="ai-text">{card.summaryText}</p>
+          <p className="ai-text">
+            {aiStreamingText ? (
+              <>
+                {aiStreamingText}
+                <span className="ai-cursor" aria-hidden="true" />
+              </>
+            ) : (
+              card.summaryText
+            )}
+          </p>
         </div>
 
         <div className="details-wrapper" inert={!expanded}>

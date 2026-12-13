@@ -48,6 +48,11 @@ export interface DecisionSignal {
   detail: string;
 }
 
+export interface CompanionStar {
+  id: string;
+  name: string;
+}
+
 export interface CardView {
   id: string;
   owner: string;
@@ -58,6 +63,8 @@ export interface CardView {
   ogImageUrl: string | null;
   starredDuration: string;
   starredExact: string;
+  starredYearMonth: string;
+  companions: CompanionStar[];
   summaryText: string;
   isAiSummary: boolean;
   signal: DecisionSignal | null;
@@ -83,4 +90,5 @@ export interface AiConfig {
   baseUrl: string;
   model: string;
   apiKey: string;
+  enableThinking?: boolean;
 }

@@ -8,6 +8,7 @@ const LS_TOKEN = "xingliu_gh_token";
 const LS_LOGIN = "xingliu_gh_login";
 const LS_ONBOARDED = "xingliu_onboarded";
 const LS_AI_CONFIG = "xingliu_ai_config";
+const LS_DUST_BRIGHTNESS = "keepstar_dust_brightness";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -49,6 +50,15 @@ export const storage = {
     else localStorage.removeItem(LS_ONBOARDED);
   },
 
+  getDustBrightness(): number {
+    const raw = Number(localStorage.getItem(LS_DUST_BRIGHTNESS));
+    if (Number.isFinite(raw) && raw >= 0 && raw <= 1.6) return raw;
+    return 1;
+  },
+  setDustBrightness(v: number) {
+    localStorage.setItem(LS_DUST_BRIGHTNESS, String(Math.max(0, Math.min(1.6, v))));
+  },
+
   getAiConfig(): AiConfig {
     try {
       const raw = localStorage.getItem(LS_AI_CONFIG);
@@ -58,6 +68,7 @@ export const storage = {
           baseUrl: parsed.baseUrl || "https://api.openai.com/v1",
           model: parsed.model || "gpt-4o-mini",
           apiKey: parsed.apiKey || "",
+          enableThinking: Boolean(parsed.enableThinking),
         };
       }
     } catch {
@@ -67,6 +78,7 @@ export const storage = {
       baseUrl: "https://api.openai.com/v1",
       model: "gpt-4o-mini",
       apiKey: "",
+      enableThinking: false,
     };
   },
 

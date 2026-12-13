@@ -96,9 +96,22 @@ function localApiPlugin(env: Record<string, string>): Plugin {
               headers,
               body: JSON.stringify(body.payload),
             });
+            const contentType = upstream.headers.get("content-type") || "application/json; charset=utf-8";
             res.statusCode = upstream.status;
-            res.setHeader("Content-Type", "application/json; charset=utf-8");
-            res.end(await upstream.text());
+            res.setHeader("Content-Type", contentType);
+            if (upstream.ok && upstream.body && contentType.includes("text/event-stream")) {
+              res.setHeader("Cache-Control", "no-cache, no-transform");
+              res.flushHeaders?.();
+              const reader = upstream.body.getReader();
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                res.write(Buffer.from(value));
+              }
+              res.end();
+            } else {
+              res.end(await upstream.text());
+            }
           } catch (e) {
             res.statusCode = 502;
             res.setHeader("Content-Type", "application/json");

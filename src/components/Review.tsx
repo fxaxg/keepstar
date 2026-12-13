@@ -1,5 +1,5 @@
 import "./review.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, Layers, RotateCcw, Sparkles, Star, Undo2, X } from "lucide-react";
 import { useI18n } from "../i18n";
@@ -27,6 +27,8 @@ interface ReviewProps {
   onDecision: (id: string, decision: Decision | null) => Promise<boolean>;
   onRead: (repo: RepoRecord) => void;
   loadingIds: Set<string>;
+  streamingSummaries: Record<string, string>;
+  dustBrightness: number;
   aiConfigured: boolean;
   onSettings: () => void;
 }
@@ -37,10 +39,12 @@ export function Review(props: ReviewProps) {
   const reduced = useReducedMotion();
   const [order] = useState(() => guest ? repos.map(r => r.nameWithOwner) : reviewOrder(repos));
   const [selectedId, setSelectedId] = useState<string>();
+  const [hoveredCompanionId, setHoveredCompanionId] = useState<string>();
   const [history, setHistory] = useState<string[]>([]);
   const [continuous, setContinuous] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [direction, setDirection] = useState(0);
+  const [switchingStar, setSwitchingStar] = useState(false);
   const writing = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(repos.map(r => [r.nameWithOwner, r])), [repos]);
@@ -60,29 +64,39 @@ export function Review(props: ReviewProps) {
       setRevealedId(undefined);
       return;
     }
-    // Leave the selected star visible during the approach. Paging is quicker.
-    const timer = window.setTimeout(() => setRevealedId(selectedId), direction ? 310 : 585);
+    // Leave the selected star visible during the approach. Paging or hopping is quicker.
+    const delay = direction || switchingStar ? 240 : 480;
+    const timer = window.setTimeout(() => setRevealedId(selectedId), delay);
     return () => clearTimeout(timer);
-  }, [selectedId, direction, reduced]);
+  }, [selectedId, direction, switchingStar, reduced]);
 
   useEffect(() => {
     if (selectedId) stage.current?.focus({ preventScroll: true });
   }, [selectedId]);
 
-  function pick(id: string, chain = false) {
+  const pick = useCallback((id: string, chain = false) => {
     if (busy || writing.current) return;
+    const target = byId.get(id);
+    if (!target) return;
     if (home) onDemo();
+    const isHop = Boolean(selectedId && selectedId !== id);
     setDirection(0);
+    setSwitchingStar(isHop);
+    setHoveredCompanionId(undefined);
     setExpanded(false);
-    setContinuous(chain);
+    if (!isHop) setContinuous(chain);
     setSelectedId(id);
     play("pick", order.indexOf(id));
-    props.onRead(byId.get(id)!);
-  }
+    props.onRead(target);
+  }, [busy, byId, home, onDemo, selectedId, play, order, props.onRead]);
+
+  const handlePet = useCallback(() => play("pet"), [play]);
 
   function close() {
     if (writing.current) return;
     setDirection(0);
+    setSwitchingStar(false);
+    setHoveredCompanionId(undefined);
     setSelectedId(undefined);
     setExpanded(false);
   }
@@ -156,7 +170,17 @@ export function Review(props: ReviewProps) {
 
   return (
     <>
-      <Sky repos={repos} selected={selected} advancing={!!selected && direction !== 0} login={login} onPick={pick} onPet={() => play("pet")} />
+      <Sky
+        repos={repos}
+        selected={selected}
+        advancing={!!selected && (direction !== 0 || switchingStar)}
+        login={login}
+        dustBrightness={props.dustBrightness}
+        hoveredCompanionId={hoveredCompanionId}
+        onHoverCompanion={setHoveredCompanionId}
+        onPick={pick}
+        onPet={handlePet}
+      />
       {home ? <Landing onLogin={onLogin} onDemo={onDemo} /> : !selected && (
         <section className="hero-copy reviewing" aria-live="polite">
           {progress}
@@ -205,8 +229,13 @@ export function Review(props: ReviewProps) {
         <div className="card-deck">
           <AnimatePresence custom={direction}>
             {card && selected && revealed && <MemoryCard key={card.id} card={card}
-              status={starStatus(selected)} expanded={expanded} aiConfigured={props.aiConfigured}
-              aiLoading={props.loadingIds.has(card.id)} onOpenAiSettings={guest ? undefined : props.onSettings}
+              expanded={expanded} aiConfigured={props.aiConfigured}
+              aiLoading={props.loadingIds.has(card.id)}
+              aiStreamingText={props.streamingSummaries[card.id]}
+              hoveredCompanionId={hoveredCompanionId}
+              onSelectCompanion={(id) => pick(id)}
+              onHoverCompanion={setHoveredCompanionId}
+              onOpenAiSettings={guest ? undefined : props.onSettings}
               onToggleExpand={toggleExpand} onDecide={decide} />}
           </AnimatePresence>
         </div>
