@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../i18n";
 import { storage } from "../lib/db";
 
 interface SettingsModalProps {
@@ -18,6 +19,7 @@ export function SettingsModal({
   onResetProgress,
   onLogout,
 }: SettingsModalProps) {
+  const { t } = useI18n();
   const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
   const [model, setModel] = useState("gpt-4o-mini");
   const [apiKey, setApiKey] = useState("");
@@ -47,8 +49,8 @@ export function SettingsModal({
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div>
-            <div className="drawer-title">AI 记忆速览配置</div>
-            <div className="drawer-sub">支持任意 OpenAI 兼容接口（仅保存在当前浏览器）</div>
+            <div className="drawer-title">{t("settings.title")}</div>
+            <div className="drawer-sub">{t("settings.subtitle")}</div>
           </div>
           <button className="close-btn" onClick={onClose}>
             ✕
@@ -56,7 +58,7 @@ export function SettingsModal({
         </div>
 
         <div className="field-group">
-          <label className="field-label">Base URL</label>
+          <label className="field-label">{t("settings.baseUrl")}</label>
           <input
             className="field-input"
             value={baseUrl}
@@ -66,7 +68,7 @@ export function SettingsModal({
         </div>
 
         <div className="field-group">
-          <label className="field-label">Model</label>
+          <label className="field-label">{t("settings.model")}</label>
           <input
             className="field-input"
             value={model}
@@ -76,7 +78,7 @@ export function SettingsModal({
         </div>
 
         <div className="field-group">
-          <label className="field-label">API Key</label>
+          <label className="field-label">{t("settings.apiKey")}</label>
           <input
             className="field-input"
             type="password"
@@ -88,10 +90,10 @@ export function SettingsModal({
 
         <div className="btn-row">
           <button className="btn-ghost" onClick={onClose}>
-            取消
+            {t("settings.cancel")}
           </button>
           <button className="btn-primary" onClick={handleSave}>
-            保存配置
+            {t("settings.save")}
           </button>
         </div>
 
@@ -108,19 +110,19 @@ export function SettingsModal({
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>测试与重置（保留 AI 缓存）</span>
+              <span>{t("settings.resetLabel")}</span>
               <button className="ai-unlock-link" onClick={onResetProgress}>
-                重置所有留存 / 告别记录
+                {t("settings.resetBtn")}
               </button>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>当前账号：@{login}</span>
+              <span>{t("settings.accountLabel", { login })}</span>
               <button
                 className="ai-unlock-link"
                 style={{ color: "var(--leave)" }}
                 onClick={onLogout}
               >
-                退出并清空本地缓存
+                {t("settings.logoutBtn")}
               </button>
             </div>
           </div>

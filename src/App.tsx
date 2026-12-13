@@ -3,9 +3,10 @@ import { AuthView } from "./components/AuthView";
 import { FarewellDrawer } from "./components/FarewellDrawer";
 import { MemoryCard } from "./components/MemoryCard";
 import { SettingsModal } from "./components/SettingsModal";
+import { LOCALES, useI18n } from "./i18n";
 import { generateMemorySummary } from "./lib/ai";
 import { storage } from "./lib/db";
-import { pickNextRound, toFarewellItem } from "./lib/deck";
+import { pickNextRound, toCardView, toFarewellItem } from "./lib/deck";
 import {
   fetchAllStarsAndFootprints,
   fetchReadmeExcerpt,
@@ -22,6 +23,8 @@ interface HistoryEntry {
 }
 
 export default function App() {
+  const { locale, cycleLocale, t } = useI18n();
+
   const [token, setToken] = useState<string | null>(() => storage.getToken());
   const [login, setLogin] = useState<string | null>(() => storage.getLogin());
   const [onboarded, setOnboarded] = useState<boolean>(() => storage.isOnboarded());
@@ -57,15 +60,22 @@ export default function App() {
 
   const refreshFarewell = useCallback(async () => {
     const all = await storage.listRepos();
-    const list = all.filter((r) => r.decision === "farewell").map(toFarewellItem);
+    const list = all
+      .filter((r) => r.decision === "farewell")
+      .map((r) => toFarewellItem(r, locale));
     setFarewellList(list);
-  }, []);
+  }, [locale]);
 
   const loadRound = useCallback(
     async (isNextRound = false) => {
       const all = await storage.listRepos();
       const currentLogin = storage.getLogin() || "";
-      const { cards: picked, remainingCount } = pickNextRound(all, currentLogin, ROUND_SIZE);
+      const { cards: picked, remainingCount } = pickNextRound(
+        all,
+        currentLogin,
+        locale,
+        ROUND_SIZE
+      );
       setCards(picked);
       setIndex(0);
       setRoundHistory([]);
@@ -74,8 +84,25 @@ export default function App() {
       if (isNextRound) setRoundNumber((r) => r + 1);
       await refreshFarewell();
     },
-    [refreshFarewell]
+    [locale, refreshFarewell]
   );
+
+  // Re-render current round cards seamlessly when language switches
+  useEffect(() => {
+    if (!token || !onboarded || cards.length === 0) return;
+    (async () => {
+      const all = await storage.listRepos();
+      const map = new Map(all.map((r) => [r.nameWithOwner, r]));
+      const currentLogin = storage.getLogin() || "";
+      setCards((prev) =>
+        prev.map((c, i) => {
+          const raw = map.get(c.id);
+          return raw ? toCardView(raw, all, currentLogin, i, locale) : c;
+        })
+      );
+      await refreshFarewell();
+    })();
+  }, [locale]);
 
   const syncStarsFromGithub = useCallback(
     async (activeToken: string, silent = false) => {
@@ -89,18 +116,17 @@ export default function App() {
         await storage.upsertRepos(repos);
         if (!silent) {
           const archived = repos.filter((r) => r.isArchived).length;
-          showToast(`已同步 ${repos.length} 个 Star（${archived} 个已归档）`);
+          showToast(t("toast.synced", { total: repos.length, archived }));
         }
       } catch (err) {
-        if (!silent) showToast(`同步失败: ${String(err)}`);
+        if (!silent) showToast(t("toast.syncFailed", { error: String(err) }));
       } finally {
         setSyncing(false);
       }
     },
-    [showToast]
+    [showToast, t]
   );
 
-  // Consume OAuth callback hash (#token=... or #auth_error=...)
   useEffect(() => {
     const hash = window.location.hash;
     if (!hash) return;
@@ -110,7 +136,7 @@ export default function App() {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
     if (err) {
-      setAuthError(`GitHub 登录未完成（${err}），请重试。`);
+      setAuthError(t("auth.errOauth", { reason: err }));
       return;
     }
 
@@ -121,14 +147,12 @@ export default function App() {
         .then((u) => {
           storage.setLogin(u);
           setLogin(u);
-          // Silently prefetch stars while user completes Step 2
           syncStarsFromGithub(newToken, true);
         })
         .catch(() => {});
     }
-  }, [syncStarsFromGithub]);
+  }, [syncStarsFromGithub, t]);
 
-  // Initial load once authenticated & onboarded
   useEffect(() => {
     if (!token || !onboarded) return;
     (async () => {
@@ -138,9 +162,8 @@ export default function App() {
       }
       await loadRound(false);
     })();
-  }, [token, onboarded, loadRound, syncStarsFromGithub]);
+  }, [token, onboarded]);
 
-  // Background AI summary prefetch for current + next 2 cards
   useEffect(() => {
     if (!aiConfigured || !token || cards.length === 0 || index >= cards.length) return;
     const targets = cards
@@ -156,7 +179,7 @@ export default function App() {
           const repo = await storage.getRepo(target.id);
           if (!repo) return;
           const readme = await fetchReadmeExcerpt(token, repo.owner, repo.name);
-          const summary = await generateMemorySummary(cfg, repo, readme);
+          const summary = await generateMemorySummary(cfg, repo, readme, locale);
           await storage.saveAiSummary(target.id, summary);
           setCards((prev) =>
             prev.map((c) =>
@@ -174,7 +197,7 @@ export default function App() {
         }
       })();
     });
-  }, [aiConfigured, token, cards, index, aiLoadingIds]);
+  }, [aiConfigured, token, cards, index, aiLoadingIds, locale]);
 
   const isReady = Boolean(token && onboarded);
   const activeCard = isReady ? (cards[index] ?? null) : null;
@@ -202,8 +225,8 @@ export default function App() {
     setExpanded(false);
     await storage.setDecision(last.card.id, null);
     await refreshFarewell();
-    showToast(`已撤回 ${last.card.owner}/${last.card.name}`);
-  }, [roundHistory, refreshFarewell, showToast]);
+    showToast(t("toast.undone", { repo: `${last.card.owner}/${last.card.name}` }));
+  }, [roundHistory, refreshFarewell, showToast, t]);
 
   const handleRestoreFromDrawer = async (id: string) => {
     await storage.setDecision(id, "keep");
@@ -211,7 +234,7 @@ export default function App() {
       prev.map((h) => (h.card.id === id ? { ...h, decision: "keep" } : h))
     );
     await refreshFarewell();
-    showToast(`已保留 ${id}`);
+    showToast(t("toast.restored", { repo: id }));
   };
 
   const handleCommitFarewell = async () => {
@@ -226,8 +249,8 @@ export default function App() {
       await refreshFarewell();
       showToast(
         res.failed.length === 0
-          ? `已成功取消 ${res.succeeded.length} 个仓库的 Star`
-          : `成功 ${res.succeeded.length} 个，失败 ${res.failed.length} 个`
+          ? t("toast.unstarSuccess", { count: res.succeeded.length })
+          : t("toast.unstarPartial", { ok: res.succeeded.length, fail: res.failed.length })
       );
       if (res.failed.length === 0) setDrawerOpen(false);
     } finally {
@@ -245,7 +268,7 @@ export default function App() {
     await storage.resetDecisions(false);
     setRoundNumber(1);
     await loadRound(false);
-    showToast("已开启新一轮星海重温");
+    showToast(t("toast.cycleRestarted"));
   };
 
   useEffect(() => {
@@ -289,11 +312,11 @@ export default function App() {
         <header className="topbar">
           <div className="brand">
             <div className="brand-mark">✦</div>
-            <span className="brand-name">星留</span>
+            <span className="brand-name">{t("app.name")}</span>
             {isReady && cards.length > 0 && (
               <span className="brand-meta">
-                <span className="round-tag">第 {roundNumber} 轮</span>
-                <span>{isRoundDone ? "已完成" : `${index + 1} / ${cards.length}`}</span>
+                <span className="round-tag">{t("app.roundLabel", { round: roundNumber })}</span>
+                <span>{isRoundDone ? t("app.roundDone") : `${index + 1} / ${cards.length}`}</span>
               </span>
             )}
           </div>
@@ -305,22 +328,22 @@ export default function App() {
                   className={`pill-btn ${farewellList.length > 0 ? "has-items" : ""}`}
                   onClick={() => setDrawerOpen(true)}
                 >
-                  <span>告别清单</span>
+                  <span>{t("topbar.farewellList")}</span>
                   <span className="pill-count">{farewellList.length}</span>
                 </button>
                 <button
                   className="pill-btn"
                   disabled={syncing}
                   onClick={handleManualSync}
-                  title="从 GitHub 重新拉取最新 Star"
+                  title={t("topbar.syncTitle")}
                 >
-                  {syncing ? "同步中…" : "同步"}
+                  {syncing ? t("topbar.syncing") : t("topbar.sync")}
                 </button>
                 <button
                   className="pill-btn icon-only"
                   onClick={() => setSettingsOpen(true)}
-                  title="AI 与账号设置"
-                  aria-label="设置"
+                  title={t("topbar.settingsTitle")}
+                  aria-label="Settings"
                 >
                   ✦
                 </button>
@@ -328,9 +351,18 @@ export default function App() {
             )}
             <button
               className="pill-btn icon-only"
-              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-              title="切换浅色 / 深色模式"
-              aria-label="切换主题"
+              onClick={cycleLocale}
+              title={t("topbar.langTitle")}
+              aria-label="Switch Language"
+              style={{ fontSize: 11.5, fontFamily: "var(--font-mono)" }}
+            >
+              {LOCALES[locale].short}
+            </button>
+            <button
+              className="pill-btn icon-only"
+              onClick={() => setTheme((th) => (th === "light" ? "dark" : "light"))}
+              title={t("topbar.themeTitle")}
+              aria-label="Toggle Theme"
             >
               {theme === "light" ? "☾" : "☀"}
             </button>
@@ -343,12 +375,12 @@ export default function App() {
               step={token ? 2 : 1}
               login={login}
               authError={authError}
-              onPatAuthorized={(t, u) => {
-                storage.setToken(t);
+              onPatAuthorized={(tk, u) => {
+                storage.setToken(tk);
                 storage.setLogin(u);
-                setToken(t);
+                setToken(tk);
                 setLogin(u);
-                syncStarsFromGithub(t, true);
+                syncStarsFromGithub(tk, true);
               }}
               onFinishOnboarding={() => {
                 setAiConfigured(storage.isAiConfigured());
@@ -357,72 +389,74 @@ export default function App() {
             />
           ) : syncing && cards.length === 0 ? (
             <div className="center-card" style={{ textAlign: "center" }}>
-              <div className="center-eyebrow">正在同步星海</div>
-              <h2 className="center-title">拉取你的 Star 与贡献足迹…</h2>
-              <p className="center-sub">数据直接从 GitHub 同步到本机浏览器缓存，稍候片刻。</p>
+              <div className="center-eyebrow">{t("state.syncingEyebrow")}</div>
+              <h2 className="center-title">{t("state.syncingTitle")}</h2>
+              <p className="center-sub">{t("state.syncingSub")}</p>
             </div>
           ) : isAllExhausted ? (
             <div className="center-card">
               <div>
-                <div className="center-eyebrow">星海已巡礼完毕</div>
-                <h1 className="center-title">所有待回溯的 Star 都已处理</h1>
-                <p className="center-sub">
-                  你可以去告别清单同步取消不需要的 Star，或者重置已留存记录重新开始重温。
-                </p>
+                <div className="center-eyebrow">{t("state.exhaustedEyebrow")}</div>
+                <h1 className="center-title">{t("state.exhaustedTitle")}</h1>
+                <p className="center-sub">{t("state.exhaustedSub")}</p>
               </div>
               <div className="btn-row">
                 <button className="btn-ghost" onClick={() => setDrawerOpen(true)}>
-                  告别清单 ({farewellList.length})
+                  {t("state.farewellBtnCount", { count: farewellList.length })}
                 </button>
                 <button className="btn-primary" onClick={handleResetKeep}>
-                  重温已留存的星海
+                  {t("state.resetKeepBtn")}
                 </button>
               </div>
             </div>
           ) : isRoundDone ? (
             <section className="center-card">
               <div>
-                <div className="center-eyebrow">第 {roundNumber} 轮回溯已完成</div>
+                <div className="center-eyebrow">
+                  {t("state.roundEyebrow", { round: roundNumber })}
+                </div>
                 <h1 className="center-title">
                   {leaveCount === 0
-                    ? "这一轮的每一颗星，你都舍不得放下"
-                    : `告别了 ${leaveCount} 位旧友，留下的都是星光`}
+                    ? t("state.roundTitleAllKeep")
+                    : t("state.roundTitleMixed", { count: leaveCount })}
                 </h1>
                 <p className="center-sub">
-                  当前共有 {farewellList.length} 个项目暂存在告别清单中，确认后才会真正取消 Star。
+                  {t("state.roundSub", { count: farewellList.length })}
                 </p>
               </div>
 
               <div className="summary-stats">
                 <div className="stat-box">
                   <span className="stat-num">{cards.length}</span>
-                  <span className="stat-label">本轮重温</span>
+                  <span className="stat-label">{t("state.statReviewed")}</span>
                 </div>
                 <div className="stat-box">
                   <span className="stat-num keep-c">{keepCount}</span>
-                  <span className="stat-label">选择留存</span>
+                  <span className="stat-label">{t("state.statKept")}</span>
                 </div>
                 <div className="stat-box">
                   <span className="stat-num leave-c">{leaveCount}</span>
-                  <span className="stat-label">温柔道别</span>
+                  <span className="stat-label">{t("state.statLeft")}</span>
                 </div>
               </div>
 
               <div className="summary-memory-line">
-                还有 <strong>{remainingAfterRound}</strong> 颗尘封的星等待回溯。
+                {t("state.remainingLine", { count: remainingAfterRound })}
               </div>
 
               <div className="btn-row">
                 <button className="btn-ghost" onClick={() => setDrawerOpen(true)}>
-                  告别清单 ({farewellList.length})
+                  {t("state.farewellBtnCount", { count: farewellList.length })}
                 </button>
                 <button
                   className="btn-primary"
                   onClick={() => (remainingAfterRound > 0 ? loadRound(true) : handleResetKeep())}
                 >
                   {remainingAfterRound > 0
-                    ? `开启下一轮 (${Math.min(ROUND_SIZE, remainingAfterRound)} 个)`
-                    : "重新重温星海"}
+                    ? t("state.nextRoundBtn", {
+                        count: Math.min(ROUND_SIZE, remainingAfterRound),
+                      })
+                    : t("state.restartBtn")}
                 </button>
               </div>
             </section>
@@ -453,7 +487,7 @@ export default function App() {
                   className="act-btn act-undo"
                   disabled={roundHistory.length === 0}
                   onClick={handleUndo}
-                  title="撤回上一步 (Z)"
+                  title={t("dock.undoTitle")}
                 >
                   ↺
                 </button>
@@ -462,28 +496,32 @@ export default function App() {
                   disabled={isRoundDone}
                   onClick={() => handleDecide("farewell")}
                 >
-                  ✕ 道别
+                  ✕ {t("dock.leave")}
                 </button>
                 <button
                   className="act-btn act-keep"
                   disabled={isRoundDone}
                   onClick={() => handleDecide("keep")}
                 >
-                  ★ 留存
+                  ★ {t("dock.keep")}
                 </button>
               </div>
               <div className="shortcuts-hint">
                 <span>
-                  <kbd className="kbd">←</kbd>道别
+                  <kbd className="kbd">←</kbd>
+                  {t("dock.hintLeave")}
                 </span>
                 <span>
-                  <kbd className="kbd">Space</kbd>展开记忆
+                  <kbd className="kbd">Space</kbd>
+                  {t("dock.hintExpand")}
                 </span>
                 <span>
-                  <kbd className="kbd">→</kbd>留存
+                  <kbd className="kbd">→</kbd>
+                  {t("dock.hintKeep")}
                 </span>
                 <span>
-                  <kbd className="kbd">Z</kbd>撤回
+                  <kbd className="kbd">Z</kbd>
+                  {t("dock.hintUndo")}
                 </span>
               </div>
             </>
@@ -506,14 +544,14 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         onSaved={() => {
           setAiConfigured(storage.isAiConfigured());
-          showToast("AI 配置已保存，正在为你生成记忆速览");
+          showToast(t("toast.aiSaved"));
         }}
         onResetProgress={async () => {
           await storage.resetDecisions(true);
           setSettingsOpen(false);
           setRoundNumber(1);
           await loadRound(false);
-          showToast("已重置全部留存与告别状态，可以重新开始测试");
+          showToast(t("toast.progressReset"));
         }}
         onLogout={async () => {
           await storage.clearAll();
@@ -523,7 +561,7 @@ export default function App() {
           setOnboarded(false);
           setCards([]);
           setFarewellList([]);
-          showToast("已退出登录");
+          showToast(t("toast.loggedOut"));
         }}
       />
 

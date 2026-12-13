@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useI18n } from "../i18n";
 import { storage } from "../lib/db";
 import { fetchViewerLogin } from "../lib/github";
 
@@ -17,6 +18,7 @@ export function AuthView({
   onPatAuthorized,
   onFinishOnboarding,
 }: AuthViewProps) {
+  const { t } = useI18n();
   const [showPat, setShowPat] = useState(false);
   const [pat, setPat] = useState("");
   const [patLoading, setPatLoading] = useState(false);
@@ -46,11 +48,11 @@ export function AuthView({
     setError(null);
     const isLocal = baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1");
     if (!baseUrl.trim() || !model.trim()) {
-      setError("请填写 Base URL 和模型名称，或点击下方「暂时跳过」。");
+      setError(t("auth.errMissingEndpoint"));
       return;
     }
     if (!apiKey.trim() && !isLocal) {
-      setError("请填写 API Key，或点击下方「暂时跳过」。");
+      setError(t("auth.errMissingKey"));
       return;
     }
     storage.saveAiConfig({
@@ -69,21 +71,19 @@ export function AuthView({
 
   return (
     <section className="center-card">
-      <div className="step-indicator" aria-label="引导步骤">
+      <div className="step-indicator">
         <span className={`step-pill ${step === 1 ? "active" : "done"}`}>
-          {step > 1 ? "✓ 1. 连接 GitHub" : "1. 连接 GitHub"}
+          {step > 1 ? t("auth.step1Done") : t("auth.step1")}
         </span>
         <span className="step-line" />
-        <span className={`step-pill ${step === 2 ? "active" : ""}`}>2. 解锁 AI 速览</span>
+        <span className={`step-pill ${step === 2 ? "active" : ""}`}>{t("auth.step2")}</span>
       </div>
 
       {step === 1 ? (
         <>
           <div>
-            <h1 className="center-title">重温你曾点亮的星海</h1>
-            <p className="center-sub">
-              像刷照片一样回顾你的 GitHub Star。数据仅缓存在当前浏览器，服务器不保存任何个人记录。
-            </p>
+            <h1 className="center-title">{t("auth.title")}</h1>
+            <p className="center-sub">{t("auth.subtitle")}</p>
           </div>
 
           {error && <p className="error-text">{error}</p>}
@@ -95,26 +95,22 @@ export function AuthView({
                 window.location.href = "/api/auth/login";
               }}
             >
-              使用 GitHub 一键登录
+              {t("auth.loginBtn")}
             </button>
           </div>
 
           {!showPat ? (
-            <button
-              type="button"
-              className="skip-step-btn"
-              onClick={() => setShowPat(true)}
-            >
-              或使用 Personal Access Token 登录
+            <button type="button" className="skip-step-btn" onClick={() => setShowPat(true)}>
+              {t("auth.patToggle")}
             </button>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="field-group">
-                <label className="field-label">GitHub Personal Access Token（需 public_repo / read:user）</label>
+                <label className="field-label">{t("auth.patLabel")}</label>
                 <input
                   className="field-input"
                   type="password"
-                  placeholder="ghp_... 或 github_pat_..."
+                  placeholder="ghp_... / github_pat_..."
                   value={pat}
                   onChange={(e) => setPat(e.target.value)}
                 />
@@ -124,7 +120,7 @@ export function AuthView({
                 disabled={patLoading || !pat.trim()}
                 onClick={handlePatSubmit}
               >
-                {patLoading ? "正在验证…" : "使用 Token 进入下一步"}
+                {patLoading ? t("auth.patVerifying") : t("auth.patVerify")}
               </button>
             </div>
           )}
@@ -133,15 +129,16 @@ export function AuthView({
         <>
           <div>
             <h1 className="center-title">
-              {login ? `欢迎回来，@${login}` : "最后一步，点亮 AI 记忆速览"}
+              {login ? t("auth.aiTitleWelcome", { login }) : t("auth.aiTitleDefault")}
             </h1>
             <p className="center-sub">
-              <strong>推荐配置：</strong>接入 AI 后，每张卡片都会把晦涩的仓库浓缩成两句有时代感的大白话，让你 3 秒想起当年为何收藏它。
+              <strong>{t("auth.aiRecommendPrefix")}</strong>
+              {t("auth.aiRecommendBody")}
             </p>
           </div>
 
           <div className="field-group">
-            <label className="field-label">Base URL（支持 OpenAI / DeepSeek / 中转站）</label>
+            <label className="field-label">{t("auth.baseUrlLabel")}</label>
             <input
               className="field-input"
               value={baseUrl}
@@ -151,7 +148,7 @@ export function AuthView({
           </div>
 
           <div className="field-group">
-            <label className="field-label">Model</label>
+            <label className="field-label">{t("auth.modelLabel")}</label>
             <input
               className="field-input"
               value={model}
@@ -161,7 +158,7 @@ export function AuthView({
           </div>
 
           <div className="field-group">
-            <label className="field-label">API Key（仅存在本机浏览器）</label>
+            <label className="field-label">{t("auth.apiKeyLabel")}</label>
             <input
               className="field-input"
               type="password"
@@ -175,12 +172,12 @@ export function AuthView({
 
           <div className="btn-row">
             <button className="btn-primary" onClick={handleSaveAi}>
-              保存并开启星海 ✦
+              {t("auth.saveAndStart")}
             </button>
           </div>
 
           <button className="skip-step-btn" type="button" onClick={handleSkipAi}>
-            暂时跳过，先直接看仓库原简介 →
+            {t("auth.skipAi")}
           </button>
         </>
       )}
