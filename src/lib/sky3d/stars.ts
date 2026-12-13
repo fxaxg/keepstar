@@ -4,10 +4,11 @@ import { hashUnit, STATUS_STYLE, type Sky3DSceneData, type StarVisual } from "./
 
 export interface StarFieldResources {
   starGeometry: THREE.ExtrudeGeometry;
+  planeGeometry: THREE.PlaneGeometry;
   glowTexture: THREE.CanvasTexture;
-  satGeometry: THREE.SphereGeometry;
-  ringGeometry: THREE.TorusGeometry;
-  keepRingGeometry: THREE.RingGeometry;
+  flareTexture: THREE.CanvasTexture;
+  saturnRingTexture: THREE.CanvasTexture;
+  dashedOrbitTexture: THREE.CanvasTexture;
 }
 
 export class StarFieldLayer {
@@ -76,38 +77,64 @@ export class StarFieldLayer {
       glowSprite.scale.setScalar(baseScale * 5.2);
       group.add(glowSprite);
 
-      let ringMesh: THREE.Mesh | undefined;
-      let satelliteMesh: THREE.Mesh | undefined;
+      let ringPlane: THREE.Mesh | undefined;
+      let flareSprite: THREE.Sprite | undefined;
+      let fireflySprite: THREE.Sprite | undefined;
 
-      if (isOwn || hasPr) {
+      if (isOwn) {
         const ringMat = new THREE.MeshBasicMaterial({
-          color: style.color,
+          map: this.res.saturnRingTexture,
+          color: 0xffe9b5,
           transparent: true,
-          opacity: isOwn ? 0.72 : 0.46,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
           side: THREE.DoubleSide,
         });
-        ringMesh = new THREE.Mesh(this.res.ringGeometry, ringMat);
-        ringMesh.scale.setScalar(baseScale * (isOwn ? 1.15 : 0.96));
-        ringMesh.rotation.x = isOwn ? 1.18 : 0.95;
-        ringMesh.rotation.y = isOwn ? -0.35 : 0.25;
-        group.add(ringMesh);
+        ringPlane = new THREE.Mesh(this.res.planeGeometry, ringMat);
+        ringPlane.scale.setScalar(baseScale * 5.1);
+        ringPlane.rotation.set(1.16, -0.32, 0);
+        group.add(ringPlane);
 
-        const satMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
-        satelliteMesh = new THREE.Mesh(this.res.satGeometry, satMat);
-        ringMesh.add(satelliteMesh);
-        satelliteMesh.position.set(1.75, 0, 0);
+        const flareMat = new THREE.SpriteMaterial({
+          map: this.res.flareTexture,
+          color: 0xfff3d4,
+          transparent: true,
+          opacity: 0.55,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        flareSprite = new THREE.Sprite(flareMat);
+        flareSprite.scale.setScalar(baseScale * 6.0);
+        group.add(flareSprite);
+      } else if (hasPr) {
+        const orbitMat = new THREE.MeshBasicMaterial({
+          map: this.res.dashedOrbitTexture,
+          color: style.color,
+          transparent: true,
+          opacity: 0.88,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        ringPlane = new THREE.Mesh(this.res.planeGeometry, orbitMat);
+        ringPlane.scale.setScalar(baseScale * 4.7);
+        ringPlane.rotation.set(1.06, 0.28, 0);
+        group.add(ringPlane);
+
+        const fireflyMat = new THREE.SpriteMaterial({
+          map: this.res.glowTexture,
+          color: 0xfff8de,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        fireflySprite = new THREE.Sprite(fireflyMat);
+        fireflySprite.scale.setScalar(0.28);
+        fireflySprite.position.set(0.37, 0, 0);
+        ringPlane.add(fireflySprite);
       }
-
-      const keepRingMat = new THREE.MeshBasicMaterial({
-        color: 0xffebad,
-        transparent: true,
-        opacity: 0.75,
-        side: THREE.DoubleSide,
-      });
-      const keepRing = new THREE.Mesh(this.res.keepRingGeometry, keepRingMat);
-      keepRing.scale.setScalar(baseScale);
-      keepRing.visible = repo.decision === "keep";
-      group.add(keepRing);
 
       if (repo.decision === "unstarred") group.visible = false;
 
@@ -125,9 +152,9 @@ export class StarFieldLayer {
         group,
         starMesh,
         glowSprite,
-        ringMesh,
-        satelliteMesh,
-        keepRing,
+        ringPlane,
+        flareSprite,
+        fireflySprite,
         fallProgress: repo.decision === "farewell" ? 1 : 0,
         currentOpacity: 1,
       });
@@ -140,7 +167,6 @@ export class StarFieldLayer {
       const repo = repos[i];
       if (!repo) continue;
       v.repo = repo;
-      if (v.keepRing) v.keepRing.visible = repo.decision === "keep";
       if (repo.decision === "unstarred") {
         v.group.visible = false;
       } else {
@@ -215,12 +241,6 @@ export class StarFieldLayer {
         v.starMesh.rotation.z = v.tilt;
       }
 
-      if (v.ringMesh && !reducedMotion) {
-        v.ringMesh.rotation.z += dt * (v.isOwn ? 0.25 : 0.45);
-        (v.ringMesh.material as THREE.MeshBasicMaterial).opacity =
-          (v.isOwn ? 0.72 : 0.46) * v.currentOpacity;
-      }
-
       const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.4 + v.phase * 2.2);
       const glowMat = v.glowSprite.material as THREE.SpriteMaterial;
       const baseGlowOpacity = isSelected ? 0.72 : isHovered ? 0.65 : isCompanion ? 0.48 : 0.22 + pulse * 0.2;
@@ -228,6 +248,38 @@ export class StarFieldLayer {
       v.glowSprite.scale.setScalar(nextScale * (isSelected ? 6.4 : isHovered ? 5.8 : 4.8 + pulse * 0.6));
       this.camToStar.subVectors(v.group.position, camera.position).normalize();
       v.glowSprite.position.copy(this.camToStar).multiplyScalar(nextScale * 1.45);
+
+      // Soft glowing Saturn ring (own) / dashed stardust orbit ring (PR contributor)
+      // Gently fade out the ring on the actively focused star so its 3D spin stays clean and unobstructed
+      const ringFocusFade = isSelected ? 0 : 1;
+      if (v.ringPlane) {
+        const ringScale = nextScale * (v.isOwn ? 5.15 : 4.75);
+        v.ringPlane.scale.setScalar(ringScale);
+        if (!reducedMotion) {
+          v.ringPlane.rotation.z += dt * (v.isOwn ? 0.16 : 0.36);
+        }
+        const ringMat = v.ringPlane.material as THREE.MeshBasicMaterial;
+        const targetRingOpacity = (v.isOwn ? 0.88 : 0.82) * v.currentOpacity * ringFocusFade;
+        ringMat.opacity = THREE.MathUtils.lerp(ringMat.opacity, targetRingOpacity, Math.min(1, dt * 8));
+      }
+
+      // Own repository: subtle 4-point cross flare behind the 3D star
+      if (v.flareSprite) {
+        const flarePulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(t * 1.1 + v.phase);
+        const flareMat = v.flareSprite.material as THREE.SpriteMaterial;
+        flareMat.opacity = (isSelected ? 0.72 : 0.36 + flarePulse * 0.2) * v.currentOpacity;
+        v.flareSprite.scale.setScalar(nextScale * (isSelected ? 7.0 : 5.4 + flarePulse * 0.7));
+        v.flareSprite.position.copy(this.camToStar).multiplyScalar(nextScale * 1.35);
+      }
+
+      // PR contributor: glowing firefly riding along the dashed orbit ring
+      if (v.fireflySprite) {
+        const fireflyPulse = reducedMotion ? 0.8 : 0.72 + 0.28 * Math.sin(t * 2.6 + v.phase);
+        const fireflyMat = v.fireflySprite.material as THREE.SpriteMaterial;
+        const targetFireflyOpacity = fireflyPulse * v.currentOpacity * ringFocusFade;
+        fireflyMat.opacity = THREE.MathUtils.lerp(fireflyMat.opacity, targetFireflyOpacity, Math.min(1, dt * 8));
+        v.fireflySprite.scale.setScalar(0.24 + fireflyPulse * 0.08);
+      }
     }
   }
 
@@ -236,9 +288,9 @@ export class StarFieldLayer {
       this.root.remove(v.group);
       (v.starMesh.material as THREE.Material).dispose();
       (v.glowSprite.material as THREE.Material).dispose();
-      if (v.ringMesh) (v.ringMesh.material as THREE.Material).dispose();
-      if (v.satelliteMesh) (v.satelliteMesh.material as THREE.Material).dispose();
-      if (v.keepRing) (v.keepRing.material as THREE.Material).dispose();
+      if (v.ringPlane) (v.ringPlane.material as THREE.Material).dispose();
+      if (v.flareSprite) (v.flareSprite.material as THREE.Material).dispose();
+      if (v.fireflySprite) (v.fireflySprite.material as THREE.Material).dispose();
     }
     this.visuals = [];
   }

@@ -1,5 +1,13 @@
 import * as THREE from "three";
-import { createDustField, createGlowTexture, createRoundedStarGeometry, type DustUniforms } from "./assets";
+import {
+  createDashedOrbitTexture,
+  createDustField,
+  createFlareTexture,
+  createGlowTexture,
+  createRoundedStarGeometry,
+  createSaturnRingTexture,
+  type DustUniforms,
+} from "./assets";
 import { SkyCameraRig } from "./camera";
 import { ConstellationLinesLayer } from "./lines";
 import { StarFieldLayer } from "./stars";
@@ -24,10 +32,11 @@ export class Sky3DEngine {
   private lines = new ConstellationLinesLayer();
 
   private starGeometry: THREE.ExtrudeGeometry;
+  private planeGeometry: THREE.PlaneGeometry;
   private glowTexture: THREE.CanvasTexture;
-  private satGeometry: THREE.SphereGeometry;
-  private ringGeometry: THREE.TorusGeometry;
-  private keepRingGeometry: THREE.RingGeometry;
+  private flareTexture: THREE.CanvasTexture;
+  private saturnRingTexture: THREE.CanvasTexture;
+  private dashedOrbitTexture: THREE.CanvasTexture;
 
   private dustPoints: THREE.Points;
   private dustUniforms: DustUniforms;
@@ -95,17 +104,19 @@ export class Sky3DEngine {
     this.scene.add(this.focusLight);
 
     this.starGeometry = createRoundedStarGeometry();
+    this.planeGeometry = new THREE.PlaneGeometry(1, 1);
     this.glowTexture = createGlowTexture();
-    this.satGeometry = new THREE.SphereGeometry(0.16, 12, 12);
-    this.ringGeometry = new THREE.TorusGeometry(1.75, 0.045, 10, 48);
-    this.keepRingGeometry = new THREE.RingGeometry(1.38, 1.52, 36);
+    this.flareTexture = createFlareTexture();
+    this.saturnRingTexture = createSaturnRingTexture();
+    this.dashedOrbitTexture = createDashedOrbitTexture();
 
     this.stars = new StarFieldLayer({
       starGeometry: this.starGeometry,
+      planeGeometry: this.planeGeometry,
       glowTexture: this.glowTexture,
-      satGeometry: this.satGeometry,
-      ringGeometry: this.ringGeometry,
-      keepRingGeometry: this.keepRingGeometry,
+      flareTexture: this.flareTexture,
+      saturnRingTexture: this.saturnRingTexture,
+      dashedOrbitTexture: this.dashedOrbitTexture,
     });
 
     this.burstSprite = new THREE.Sprite(
@@ -443,10 +454,11 @@ export class Sky3DEngine {
     this.lines.clear();
     this.stars.clear();
     this.starGeometry.dispose();
+    this.planeGeometry.dispose();
     this.glowTexture.dispose();
-    this.satGeometry.dispose();
-    this.ringGeometry.dispose();
-    this.keepRingGeometry.dispose();
+    this.flareTexture.dispose();
+    this.saturnRingTexture.dispose();
+    this.dashedOrbitTexture.dispose();
     this.dustPoints.geometry.dispose();
     (this.dustPoints.material as THREE.Material).dispose();
     (this.burstSprite.material as THREE.Material).dispose();

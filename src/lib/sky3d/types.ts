@@ -56,9 +56,9 @@ export interface StarVisual {
   group: THREE.Group;
   starMesh: THREE.Mesh;
   glowSprite: THREE.Sprite;
-  ringMesh?: THREE.Mesh;
-  satelliteMesh?: THREE.Mesh;
-  keepRing?: THREE.Mesh;
+  ringPlane?: THREE.Mesh;
+  flareSprite?: THREE.Sprite;
+  fireflySprite?: THREE.Sprite;
   fallProgress: number;
   currentOpacity: number;
 }
