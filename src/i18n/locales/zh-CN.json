@@ -1,7 +1,7 @@
 {
   "app": {
-    "name": "星留",
-    "title": "星留 · GitHub Star 记忆与断舍离",
+    "name": "留星",
+    "title": "留星 KeepStar · GitHub Star 记忆与断舍离",
     "roundLabel": "第 {round} 轮",
     "roundDone": "已完成"
   },
