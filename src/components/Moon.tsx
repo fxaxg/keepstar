@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useI18n } from "../i18n";
 
 const craters = [
@@ -125,6 +125,27 @@ function Cat({ gaze, onPet }: { gaze: number; onPet: () => void }) {
   );
 }
 
-export function Moon({ gaze, onPet }: { gaze: number; onPet: () => void }) {
-  return <div className="moon"><MoonSurface /><Cat gaze={gaze} onPet={onPet} /></div>;
+export function Moon({
+  gaze,
+  parallax,
+  onPet,
+}: {
+  gaze: number;
+  parallax?: { x: number; y: number; sink: number };
+  onPet: () => void;
+}) {
+  const sink = parallax?.sink ?? 0;
+  const style = parallax
+    ? ({
+        "--moon-x": `${parallax.x.toFixed(1)}px`,
+        "--moon-y": `${parallax.y.toFixed(1)}px`,
+        "--moon-sink": sink.toFixed(3),
+      } as CSSProperties)
+    : undefined;
+  return (
+    <div className={`moon${sink > 0.6 ? " sunken" : ""}`} style={style}>
+      <MoonSurface />
+      <Cat gaze={gaze} onPet={onPet} />
+    </div>
+  );
 }

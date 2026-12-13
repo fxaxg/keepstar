@@ -324,11 +324,27 @@
   position: absolute;
   left: 50%;
   bottom: -1px;
-  transition: height .56s var(--ease);
-  width: 109%;
+  z-index: 2;
+  transition: height .56s var(--ease), transform .32s cubic-bezier(.22,1,.36,1), opacity .32s ease;
+  width: 118%;
   height: 31%;
-  transform: translateX(-50%);
+  transform: translate3d(calc(-50% + var(--moon-x, 0px)), calc(var(--moon-y, 0px) + var(--moon-sink, 0) * 118%), 0)
+    scale(calc(1 + var(--moon-sink, 0) * 0.08));
+  opacity: calc(1 - var(--moon-sink, 0) * 0.92);
   pointer-events: none;
+  will-change: transform, opacity;
+}
+.moon.sunken .cat {
+  pointer-events: none;
+}
+.universe:has(.moon.sunken) .legend {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .26s ease;
+}
+.universe .legend,
+.universe .hero-copy {
+  z-index: 3;
 }
 .moon-surface {
   width: 100%; height: 100%;
@@ -364,12 +380,74 @@
 @keyframes listen { 0%,72%,81%,100% { transform: rotate(0); } 76%,79% { transform: rotate(-12deg); } }
 @keyframes breeze { 0%,100% { transform: rotate(-2deg); } 45% { transform: rotate(6deg) scaleY(.8); } 70% { transform: rotate(3deg); } }
 
-.universe:has(.constellation.zoomed) .hero-copy {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .28s ease;
+.sky3d-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: default;
+  touch-action: none;
 }
-.universe:has(.constellation.zoomed) .hero-copy button {
+.sky3d-stage.can-drag {
+  cursor: grab;
+}
+.sky3d-stage.over-star {
+  cursor: pointer;
+}
+.sky3d-stage.dragging {
+  cursor: grabbing;
+}
+.sky3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.constellation-caption-3d {
+  position: absolute;
+  transform: translate(-50%, 0);
+  font: italic 500 12px/1 Georgia, serif;
+  letter-spacing: 0.24em;
+  color: rgba(215, 232, 255, 0.64);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 1;
+}
+.companion-tag-3d {
+  position: absolute;
+  transform: translate(-50%, 0);
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #fff3d6;
+  background: rgba(16, 27, 59, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0.86;
+  z-index: 1;
+  transition: opacity .2s, background .2s, border-color .2s, color .2s;
+}
+.companion-tag-3d:hover,
+.companion-tag-3d:focus-visible,
+.companion-tag-3d.hovered {
+  opacity: 1;
+  background: rgba(27, 44, 91, 0.96);
+  border-color: rgba(255, 232, 168, 0.68);
+  color: #fff;
+}
+
+.universe:has(.constellation.zoomed) .hero-copy,
+.universe:has(.sky3d-stage.sky-modified) .hero-copy {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
+  transition: opacity .22s ease, visibility .22s ease;
+}
+.universe:has(.constellation.zoomed) .hero-copy button,
+.universe:has(.sky3d-stage.sky-modified) .hero-copy button {
   pointer-events: none;
 }
 
