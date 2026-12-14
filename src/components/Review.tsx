@@ -25,6 +25,8 @@ interface ReviewProps {
   play: Play;
   busy: boolean;
   onDemo: () => void;
+  onExitDemo: () => void;
+  demoPickSignal: number;
   onLogin: () => void;
   onRestart: () => void;
   onDrawer: () => void;
@@ -42,7 +44,7 @@ interface ReviewProps {
 }
 
 export function Review(props: ReviewProps) {
-  const { repos, guest, home, login, play, onLogin, onDemo, busy } = props;
+  const { repos, guest, home, login, play, onLogin, onDemo, onExitDemo, demoPickSignal, busy } = props;
   const { t, locale } = useI18n();
   const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
@@ -155,8 +157,28 @@ export function Review(props: ReviewProps) {
     props.onRead(target);
   }, [busy, byId, home, onDemo, selectedId, play, order, props.onRead]);
 
-  const pickRandom = () => pick(activePool[Math.floor(Math.random() * activePool.length)]);
+  const pickRandom = useCallback(() => {
+    const pool = activePool.length ? activePool : order;
+    if (!pool.length) return;
+    pick(pool[Math.floor(Math.random() * pool.length)]);
+  }, [activePool, order, pick]);
   const handlePet = useCallback(() => play("pet"), [play]);
+
+  const lastPickSignal = useRef(demoPickSignal);
+  useEffect(() => {
+    if (demoPickSignal === lastPickSignal.current) return;
+    lastPickSignal.current = demoPickSignal;
+    pickRandom();
+  }, [demoPickSignal, pickRandom]);
+
+  useEffect(() => {
+    if (!home) return;
+    setDirection(0);
+    setSwitchingStar(false);
+    setHoveredCompanionId(undefined);
+    setSelectedId(undefined);
+    setExpanded(false);
+  }, [home]);
 
   function close() {
     if (writing.current) return;
@@ -165,6 +187,7 @@ export function Review(props: ReviewProps) {
     setHoveredCompanionId(undefined);
     setSelectedId(undefined);
     setExpanded(false);
+    if (guest) onExitDemo();
   }
 
   function toggleExpand() {
@@ -192,6 +215,7 @@ export function Review(props: ReviewProps) {
       setExpanded(false);
       setSelectedId(next);
       if (next) props.onRead(byId.get(next)!);
+      else if (guest && pending.length > 1) onExitDemo();
       play(pending.length === 1 ? "done" : choice);
     } finally {
       writing.current = false;
@@ -264,7 +288,7 @@ export function Review(props: ReviewProps) {
         onPick={pick}
         onPet={handlePet}
       />
-      {home ? <Landing onLogin={onLogin} onDemo={onDemo} onPick={pickRandom} /> : !selected && (
+      {home ? <Landing onLogin={onLogin} onPick={pickRandom} /> : !selected && (
         <section className="hero-copy reviewing" aria-live="polite">
           {progress}
           {done ? (
@@ -284,18 +308,13 @@ export function Review(props: ReviewProps) {
             </>
           ) : (
             <>
-              <h1>{t(guest ? "sky.demoTitle" : "sky.welcome", { count })}</h1>
-              <p>{t(guest ? "sky.demoHint" : "sky.hint", { count, remaining: pending.length })}</p>
+              <h1>{t("sky.welcome", { count })}</h1>
+              <p>{t("sky.hint", { count, remaining: pending.length })}</p>
               <div className="hero-actions">
                 {last && undoButton}
                 <button className="action warm" onClick={pickRandom}>
                   <Sparkles size={18} />{t("sky.pick")}
                 </button>
-                {guest && (
-                  <button className="action" onClick={onLogin}>
-                    <GithubIcon size={17} />{t("landing.login")}
-                  </button>
-                )}
               </div>
             </>
           )}

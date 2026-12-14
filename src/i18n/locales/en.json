@@ -189,8 +189,6 @@
     "pick": "Pick a star",
     "return": "Back to sky",
     "auto": "Auto-advance",
-    "demoTitle": "Pick a star tonight",
-    "demoHint": "Exploring {count} sample stars. Pick one to try keeping or letting go — sign in anytime for your own.",
     "welcome": "You lit up {count} stars",
     "hint": "{remaining} left to revisit. Pick one to see what you saved.",
     "summary": "{kept} kept, {left} awaiting farewell.",

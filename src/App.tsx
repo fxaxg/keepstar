@@ -32,6 +32,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [demo, setDemo] = useState(false);
+  const [demoPickSignal, setDemoPickSignal] = useState(0);
   const [demoChoices, setDemoChoices] = useState<Record<string, RepoRecord["decision"]>>({});
   const samples = useMemo(() => sampleRepos(locale).map(r => ({
     ...r, decision: demoChoices[r.nameWithOwner] ?? null,
@@ -255,7 +256,8 @@ export default function App() {
   async function restart(includeFarewell = false) {
     if (!token) {
       setDemoChoices({});
-      setSession(n => n + 1);
+      setDemo(true);
+      setDemoPickSignal(n => n + 1);
       return;
     }
     await storage.resetDecisions(includeFarewell);
@@ -266,7 +268,8 @@ export default function App() {
 
   const closePanel = () => { if (!committing) setPanel(null); };
   const enterDemo = () => { setDemo(true); closePanel(); };
-  const exitDemo = () => { setDemo(false); void restart(); };
+  const startDemoPick = () => { setDemo(true); closePanel(); setDemoPickSignal(n => n + 1); };
+  const exitDemo = () => { setDemo(false); };
   const onLogin = () => setPanel("auth");
   const onDrawer = () => setPanel("drawer");
   const onSettings = () => setPanel("settings");
@@ -411,7 +414,8 @@ export default function App() {
       </header>
       {displayed ? (
         <Review key={session} repos={displayed} home={!token && !demo} guest={!token} login={login}
-          play={play} busy={syncing || committing} onDemo={enterDemo} onLogin={onLogin} onDrawer={onDrawer}
+          play={play} busy={syncing || committing} onDemo={enterDemo} onExitDemo={exitDemo}
+          demoPickSignal={demoPickSignal} onLogin={onLogin} onDrawer={onDrawer}
           onSettings={onSettings} onRead={onRead} loadingIds={loadingIds}
           streamingSummaries={streamingSummaries} dustBrightness={dustBrightness}
           constellationMode={constellationMode} autoAdvance={autoAdvance}
@@ -437,7 +441,7 @@ export default function App() {
       {panel === "guide" && <Guide onClose={closePanel} />}
       <Suspense fallback={null}>
         {panel === "auth" && <Dialog kind="auth" label={t("auth.title")} onClose={closePanel}>
-          <AuthView step={1} authError={authError} onDemo={enterDemo} onPatAuthorized={authorize} />
+          <AuthView step={1} authError={authError} onDemo={startDemoPick} onPatAuthorized={authorize} />
         </Dialog>}
         {panel === "drawer" && <FarewellDrawer open items={farewellList} committing={committing}
           onClose={closePanel} onRestore={async id => {

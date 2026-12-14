@@ -8,11 +8,10 @@ import "./landing.css";
 
 interface LandingProps {
   onLogin: () => void;
-  onDemo: () => void;
   onPick: () => void;
 }
 
-export function Landing({ onLogin, onDemo, onPick }: LandingProps) {
+export function Landing({ onLogin, onPick }: LandingProps) {
   const { t } = useI18n();
   const title = t("landing.title");
   return (
@@ -40,7 +39,7 @@ export function Landing({ onLogin, onDemo, onPick }: LandingProps) {
       <p>{t("landing.intro")}</p>
       <div className="hero-actions">
         <button className="action warm" onClick={onLogin}><GithubIcon />{t("landing.login")}</button>
-        <button className="action" onClick={onDemo}><Play size={16} fill="currentColor" />{t("landing.try")}</button>
+        <button className="action" onClick={onPick}><Play size={16} fill="currentColor" />{t("landing.try")}</button>
       </div>
     </section>
   );

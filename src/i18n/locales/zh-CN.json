@@ -189,8 +189,6 @@
     "pick": "随手摘一颗",
     "return": "回到星空",
     "auto": "自动翻到下一颗",
-    "demoTitle": "今晚，先摘一颗星",
-    "demoHint": "当前展示 {count} 颗示例星，点一颗试试向右留存、向左道别，随时登录查看你的真实 Star。",
     "welcome": "你点亮了 {count} 颗星",
     "hint": "还有 {remaining} 颗星等你回顾。点一颗，看看那时的自己。",
     "summary": "留存 {kept} 颗，待道别 {left} 颗。",
