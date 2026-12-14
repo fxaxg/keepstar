@@ -2,14 +2,41 @@ import { BookOpen, ChevronDown, GalleryHorizontalEnd, Heart, Play, Sparkles } fr
 import { useI18n } from "../i18n";
 import { GithubIcon } from "./Brand";
 import { Dialog } from "./Dialog";
+import { HeroStar } from "./HeroStar";
 import { StarGlyph, type StarTone } from "./StarGlyph";
 import "./landing.css";
 
-export function Landing({ onLogin, onDemo }: { onLogin: () => void; onDemo: () => void }) {
+interface LandingProps {
+  onLogin: () => void;
+  onDemo: () => void;
+  onPick: () => void;
+}
+
+export function Landing({ onLogin, onDemo, onPick }: LandingProps) {
   const { t } = useI18n();
+  const title = t("landing.title");
   return (
-    <section className="hero-copy">
-      <h1>{t("landing.first")}<em>{t("landing.second")}</em></h1>
+    <section className="hero-copy landing">
+      <div className="hero-title">
+        <h1 aria-label={title}>
+          {Array.from(title, (char, index) => (
+            <span key={index} aria-hidden="true" data-char={char} style={{ animationDelay: `${-index * .42}s` }}>{char}</span>
+          ))}
+        </h1>
+        <HeroStar label={t("sky.pick")} onPick={onPick} />
+        <svg className="hero-glints" viewBox="0 0 70 80" aria-hidden="true">
+          <path d="M40 2Q42 24 58 26Q42 28 40 50Q38 28 22 26Q38 24 40 2Z" />
+          <path d="M11 34Q12 45 21 46Q12 47 11 58Q10 47 1 46Q10 45 11 34Z" />
+          <circle cx="48" cy="68" r="3.2" />
+        </svg>
+      </div>
+      <div className="hero-subtitle">
+        {t("landing.first")}<em>{t("landing.second")}
+          <svg viewBox="0 0 120 10" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M1 8C20 1 83 -3 118 5Q121 7 118 8C77 4 35 5 2 10Z" />
+          </svg>
+        </em>{t("landing.third")}
+      </div>
       <p>{t("landing.intro")}</p>
       <div className="hero-actions">
         <button className="action warm" onClick={onLogin}><GithubIcon />{t("landing.login")}</button>

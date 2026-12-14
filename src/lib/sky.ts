@@ -221,7 +221,8 @@ function computeMagnitude(input: StarInput, jitter: number): number {
 export function layoutStars(
   inputs: StarInput[],
   width: number,
-  height: number
+  height: number,
+  guest = false
 ): SkyLayout {
   const count = inputs.length;
   if (!count || !width || !height) return { points: [], clusters: [] };
@@ -230,7 +231,9 @@ export function layoutStars(
   const top = mobile ? 59 : 68;
   const titleY = height * (height <= 680 ? .36 : mobile ? .37 : .34);
   const titleW = mobile ? Math.min(width * .52, 250) : Math.min(width * .278, 475);
-  const titleH = mobile ? Math.min(85, height * .14) : Math.min(142, height * .163);
+  // Keep the demo constellations in place when the landing title gives way to review.
+  const titleH = guest ? Math.min(mobile ? 162 : 192, height * .18)
+    : mobile ? Math.min(85, height * .14) : Math.min(142, height * .163);
   const catW = mobile ? Math.min(123, Math.max(75, height * .12)) : Math.min(165, height * .15);
   const binSize = Math.min(80, Math.sqrt(width * height * .22 / count));
   const columns = Math.ceil(width / binSize);
@@ -238,7 +241,7 @@ export function layoutStars(
 
   let seed = 7321;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const maxSize = Math.min(mobile ? 26 : 36, Math.max(16, binSize * .92));
+  const maxSize = Math.min(mobile ? 26 : 36, Math.max(16, binSize * (guest && mobile ? .72 : .92)));
   const minSize = mobile ? 6.5 : 8;
 
   const rawGroups = groupWeeklyConstellations(inputs.map(r => r.starredAt));

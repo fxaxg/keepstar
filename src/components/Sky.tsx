@@ -10,6 +10,7 @@ import "./sky.css";
 
 interface SkyProps {
   repos: RepoRecord[];
+  guest?: boolean;
   selected?: RepoRecord;
   advancing?: boolean;
   login?: string | null;
@@ -37,6 +38,7 @@ const INITIAL_HUD: HudSnapshot = {
 
 export function Sky({
   repos,
+  guest,
   selected,
   advancing,
   login,
@@ -112,9 +114,9 @@ export function Sky({
       hasPr: r.prs.length > 0,
       hasBond: r.issues.length > 0 || Boolean(r.fork),
     }));
-    return layoutStars(inputs, width, height);
+    return layoutStars(inputs, width, height, guest);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutKey, width, height]);
+  }, [layoutKey, width, height, guest]);
 
   // Sync React state to Three.js scene
   useEffect(() => {

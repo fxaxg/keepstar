@@ -148,6 +148,7 @@ export function Review(props: ReviewProps) {
     props.onRead(target);
   }, [busy, byId, home, onDemo, selectedId, play, order, props.onRead]);
 
+  const pickRandom = () => pick(activePool[Math.floor(Math.random() * activePool.length)]);
   const handlePet = useCallback(() => play("pet"), [play]);
 
   function close() {
@@ -236,6 +237,7 @@ export function Review(props: ReviewProps) {
     <>
       <Sky
         repos={repos}
+        guest={guest}
         selected={selected}
         advancing={!!selected && (direction !== 0 || switchingStar)}
         login={login}
@@ -247,7 +249,7 @@ export function Review(props: ReviewProps) {
         onPick={pick}
         onPet={handlePet}
       />
-      {home ? <Landing onLogin={onLogin} onDemo={onDemo} /> : !selected && (
+      {home ? <Landing onLogin={onLogin} onDemo={onDemo} onPick={pickRandom} /> : !selected && (
         <section className="hero-copy reviewing" aria-live="polite">
           {progress}
           {done ? (
@@ -271,7 +273,7 @@ export function Review(props: ReviewProps) {
               <p>{t(guest ? "sky.demoHint" : "sky.hint", { remaining: pending.length })}</p>
               <div className="hero-actions">
                 {last && undoButton}
-                <button className="action warm" onClick={() => pick(activePool[Math.floor(Math.random() * activePool.length)])}>
+                <button className="action warm" onClick={pickRandom}>
                   <Sparkles size={18} />{t("sky.pick")}
                 </button>
                 <button className="action" onClick={() => pick(activePool[0], true)}>
