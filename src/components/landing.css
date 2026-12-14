@@ -264,6 +264,7 @@
   font: 600 clamp(30px, 3.45vw, 58px)/1.24 var(--display);
   letter-spacing: .04em;
   text-wrap: balance;
+  margin-inline: auto;
   background: linear-gradient(180deg, #ffffff 18%, #fff4d8 70%, #ffd894 100%);
   background-clip: text;
   -webkit-background-clip: text;
