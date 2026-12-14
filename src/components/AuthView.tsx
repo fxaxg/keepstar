@@ -1,10 +1,18 @@
 import { Check, Loader2, Play, Sparkles } from "lucide-react";
+import { AiConfigForm } from "./AiConfigForm";
 import { GithubIcon } from "./Brand";
 import { useState } from "react";
 import { useI18n } from "../i18n";
-import { testAiConnection } from "../lib/ai";
+import {
+  getAiPreset,
+  isLocalBaseUrl,
+  matchAiPresetId,
+  normalizeBaseUrl,
+  testAiConnection,
+} from "../lib/ai";
 import { storage } from "../lib/db";
 import { fetchViewerLogin } from "../lib/github";
+import type { AiConfig } from "../types";
 
 type AuthViewProps =
   | { step: 1; authError: string | null; onDemo: () => void; onPatAuthorized: (token: string, login: string) => void }
@@ -23,10 +31,7 @@ export function AuthView(props: AuthViewProps) {
       : null
   );
 
-  const initialAi = storage.getAiConfig();
-  const [baseUrl, setBaseUrl] = useState(initialAi.baseUrl);
-  const [model, setModel] = useState(initialAi.model);
-  const [apiKey, setApiKey] = useState(initialAi.apiKey);
+  const [aiCfg, setAiCfg] = useState<AiConfig>(() => storage.getAiConfig());
   const [testingAi, setTestingAi] = useState(false);
 
   const handlePatSubmit = async () => {
@@ -47,10 +52,13 @@ export function AuthView(props: AuthViewProps) {
   const handleSaveAi = async () => {
     if (testingAi) return;
     setError(null);
-    const trimmedUrl = baseUrl.trim();
-    const trimmedModel = model.trim();
-    const trimmedKey = apiKey.trim();
-    const isLocal = trimmedUrl.includes("localhost") || trimmedUrl.includes("127.0.0.1");
+    const presetId = matchAiPresetId(aiCfg);
+    const preset = getAiPreset(presetId);
+    const trimmedUrl = preset.requiresBaseUrl ? normalizeBaseUrl(aiCfg.baseUrl) : preset.baseUrl;
+    const trimmedModel = aiCfg.model.trim();
+    const trimmedKey = aiCfg.apiKey.trim();
+    const isLocal = isLocalBaseUrl(trimmedUrl);
+
     if (!trimmedUrl || !trimmedModel) {
       setError(t("auth.errMissingEndpoint"));
       return;
@@ -59,7 +67,24 @@ export function AuthView(props: AuthViewProps) {
       setError(t("auth.errMissingKey"));
       return;
     }
-    const cfg = { baseUrl: trimmedUrl, model: trimmedModel, apiKey: trimmedKey };
+
+    const cfg: AiConfig = {
+      presetId,
+      provider: preset.provider,
+      baseUrl: trimmedUrl,
+      model: trimmedModel,
+      apiKey: trimmedKey,
+      enableThinking: Boolean(aiCfg.enableThinking),
+      profiles: {
+        ...aiCfg.profiles,
+        [presetId]: {
+          apiKey: trimmedKey,
+          model: trimmedModel,
+          baseUrl: preset.requiresBaseUrl ? trimmedUrl : undefined,
+        },
+      },
+    };
+
     setTestingAi(true);
     try {
       await testAiConnection(cfg);
@@ -150,36 +175,14 @@ export function AuthView(props: AuthViewProps) {
             <p className="center-sub">{t("auth.aiRecommendBody")}</p>
           </div>
 
-          <div className="field-group">
-            <label className="field-label">{t("auth.baseUrlLabel")}</label>
-            <input
-              className="field-input"
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://api.openai.com/v1"
-            />
-          </div>
-
-          <div className="field-group">
-            <label className="field-label">{t("auth.modelLabel")}</label>
-            <input
-              className="field-input"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="gpt-4o-mini / deepseek-chat / gemini-2.5-flash"
-            />
-          </div>
-
-          <div className="field-group">
-            <label className="field-label">{t("auth.apiKeyLabel")}</label>
-            <input
-              className="field-input"
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="sk-..."
-            />
-          </div>
+          <AiConfigForm
+            value={aiCfg}
+            onChange={(next) => {
+              setAiCfg(next);
+              if (error) setError(null);
+            }}
+            apiKeyLabel={t("auth.apiKeyLabel")}
+          />
 
           {error && <p role="alert" className="error-text">{error}</p>}
 

@@ -1,4 +1,4 @@
-import type { AiConfig, AudioSettings, ConstellationMode, RepoRecord } from "../types";
+import type { AiConfig, AiPresetId, AudioSettings, ConstellationMode, RepoRecord } from "../types";
 
 const DB_NAME = "xingliu-web-db";
 const DB_VERSION = 1;
@@ -117,19 +117,31 @@ export const storage = {
       const raw = localStorage.getItem(LS_AI_CONFIG);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AiConfig>;
+        const provider =
+          parsed.provider === "anthropic" || parsed.provider === "google" || parsed.provider === "openai-compatible"
+            ? parsed.provider
+            : "openai-compatible";
+        const validPresetIds: AiPresetId[] = ["deepseek", "openai", "anthropic", "google", "openrouter", "custom"];
+        const presetId =
+          parsed.presetId && validPresetIds.includes(parsed.presetId) ? parsed.presetId : undefined;
         return {
-          baseUrl: parsed.baseUrl || "https://api.openai.com/v1",
-          model: parsed.model || "gpt-4o-mini",
+          presetId,
+          provider,
+          baseUrl: parsed.baseUrl ?? "https://api.deepseek.com/v1",
+          model: parsed.model ?? "deepseek-chat",
           apiKey: parsed.apiKey || "",
           enableThinking: Boolean(parsed.enableThinking),
+          profiles: parsed.profiles && typeof parsed.profiles === "object" ? parsed.profiles : undefined,
         };
       }
     } catch {
       // ignore
     }
     return {
-      baseUrl: "https://api.openai.com/v1",
-      model: "gpt-4o-mini",
+      presetId: "deepseek",
+      provider: "openai-compatible",
+      baseUrl: "https://api.deepseek.com/v1",
+      model: "deepseek-chat",
       apiKey: "",
       enableThinking: false,
     };

@@ -73,8 +73,8 @@ function localApiPlugin(env: Record<string, string>): Plugin {
         }
 
         if (urlObj.pathname === "/api/ai/proxy" && req.method === "POST") {
-          // The development proxy accepts user-supplied destinations on this machine.
-          if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? "")) {
+          // The development proxy accepts user-supplied destinations on this machine or its configured tunnel.
+          if (!viaTunnel && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? "")) {
             res.statusCode = 403;
             res.end();
             return;
@@ -85,17 +85,38 @@ function localApiPlugin(env: Record<string, string>): Plugin {
           }
           try {
             const body = JSON.parse(Buffer.concat(chunks).toString("utf-8")) as {
-              baseUrl: string;
+              url?: string;
+              method?: string;
+              headers?: Record<string, string>;
+              body?: string;
+              baseUrl?: string;
               apiKey?: string;
-              payload: unknown;
+              payload?: unknown;
             };
-            const endpoint = `${body.baseUrl.replace(/\/+$/, "")}/chat/completions`;
-            const headers: Record<string, string> = { "Content-Type": "application/json" };
-            if (body.apiKey) headers.Authorization = `Bearer ${body.apiKey}`;
+            const endpoint = body.url || (body.baseUrl ? `${body.baseUrl.replace(/\/+$/, "")}/chat/completions` : "");
+            if (!/^https?:\/\//i.test(endpoint)) {
+              res.statusCode = 400;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ error: "Invalid upstream URL" }));
+              return;
+            }
+            const headers: Record<string, string> = {};
+            if (body.headers) {
+              for (const [k, v] of Object.entries(body.headers)) {
+                if (!/^(host|origin|referer|content-length)$/i.test(k)) headers[k] = v;
+              }
+            } else {
+              headers["Content-Type"] = "application/json";
+              if (body.apiKey) headers.Authorization = `Bearer ${body.apiKey}`;
+            }
+            const method = (body.method || "POST").toUpperCase();
             const upstream = await fetch(endpoint, {
-              method: "POST",
+              method,
               headers,
-              body: JSON.stringify(body.payload),
+              body:
+                method === "GET" || method === "HEAD"
+                  ? undefined
+                  : body.body ?? (body.payload !== undefined ? JSON.stringify(body.payload) : undefined),
             });
             const contentType = upstream.headers.get("content-type") || "application/json; charset=utf-8";
             res.statusCode = upstream.status;

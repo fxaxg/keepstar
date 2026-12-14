@@ -1,5 +1,230 @@
+import type { LanguageModel } from "ai";
 import type { LocaleCode } from "../i18n";
-import type { AiConfig, RepoRecord } from "../types";
+import type { AiConfig, AiPresetId, AiProviderKind, RepoRecord } from "../types";
+
+export interface AiPreset {
+  id: AiPresetId;
+  label: string;
+  provider: AiProviderKind;
+  baseUrl: string;
+  baseUrlPlaceholder: string;
+  defaultModel: string;
+  fallbackModels: string[];
+  keyPlaceholder: string;
+  requiresBaseUrl?: boolean;
+}
+
+export const AI_PRESETS: AiPreset[] = [
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    provider: "openai-compatible",
+    baseUrl: "https://api.deepseek.com/v1",
+    baseUrlPlaceholder: "https://api.deepseek.com/v1",
+    defaultModel: "deepseek-chat",
+    fallbackModels: ["deepseek-chat", "deepseek-reasoner"],
+    keyPlaceholder: "sk-...",
+  },
+  {
+    id: "openai",
+    label: "OpenAI",
+    provider: "openai-compatible",
+    baseUrl: "https://api.openai.com/v1",
+    baseUrlPlaceholder: "https://api.openai.com/v1",
+    defaultModel: "gpt-4o-mini",
+    fallbackModels: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1-nano", "gpt-4o"],
+    keyPlaceholder: "sk-...",
+  },
+  {
+    id: "anthropic",
+    label: "Claude",
+    provider: "anthropic",
+    baseUrl: "https://api.anthropic.com/v1",
+    baseUrlPlaceholder: "https://api.anthropic.com/v1",
+    defaultModel: "claude-haiku-4-5",
+    fallbackModels: ["claude-haiku-4-5", "claude-sonnet-4-5", "claude-3-5-haiku-latest"],
+    keyPlaceholder: "sk-ant-...",
+  },
+  {
+    id: "google",
+    label: "Gemini",
+    provider: "google",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    baseUrlPlaceholder: "https://generativelanguage.googleapis.com/v1beta",
+    defaultModel: "gemini-2.5-flash",
+    fallbackModels: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"],
+    keyPlaceholder: "AIza...",
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    provider: "openai-compatible",
+    baseUrl: "https://openrouter.ai/api/v1",
+    baseUrlPlaceholder: "https://openrouter.ai/api/v1",
+    defaultModel: "google/gemini-2.5-flash",
+    fallbackModels: [
+      "google/gemini-2.5-flash",
+      "openai/gpt-4o-mini",
+      "deepseek/deepseek-chat",
+      "anthropic/claude-haiku-4.5",
+    ],
+    keyPlaceholder: "sk-or-v1-...",
+  },
+  {
+    id: "custom",
+    label: "Custom",
+    provider: "openai-compatible",
+    baseUrl: "",
+    baseUrlPlaceholder: "https://your-relay.com/v1",
+    defaultModel: "",
+    fallbackModels: [],
+    keyPlaceholder: "sk-...",
+    requiresBaseUrl: true,
+  },
+];
+
+export function getAiPreset(id: AiPresetId): AiPreset {
+  return AI_PRESETS.find((p) => p.id === id) ?? AI_PRESETS[0];
+}
+
+export function normalizeBaseUrl(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/chat\/completions$/i, "")
+    .replace(/\/models$/i, "");
+}
+
+export function matchAiPresetId(cfg: Pick<AiConfig, "presetId" | "provider" | "baseUrl">): AiPresetId {
+  if (cfg.presetId && AI_PRESETS.some((p) => p.id === cfg.presetId)) {
+    return cfg.presetId;
+  }
+  const p = cfg.provider ?? "openai-compatible";
+  if (p === "anthropic") return "anthropic";
+  if (p === "google") return "google";
+  const url = normalizeBaseUrl(cfg.baseUrl).toLowerCase();
+  if (!url || url === "https://api.deepseek.com/v1" || url.includes("api.deepseek.com")) return "deepseek";
+  if (url === "https://api.openai.com/v1" || url.includes("api.openai.com")) return "openai";
+  if (url === "https://openrouter.ai/api/v1" || url.includes("openrouter.ai")) return "openrouter";
+  return "custom";
+}
+
+export function isLocalBaseUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return lower.includes("localhost") || lower.includes("127.0.0.1") || lower.includes("[::1]");
+}
+
+const NON_CHAT_MODEL_RE =
+  /(embed|whisper|tts-|dall-e|moderation|babbage|davinci|sora|transcribe|realtime|audio|image|vision-preview|text-search|code-search|similarity|instruct-0914)/i;
+
+function sortModelsWithPreferred(models: string[], preferred: string[]): string[] {
+  const unique = Array.from(new Set(models.map((m) => m.trim()).filter(Boolean)));
+  const prefIndex = new Map(preferred.map((id, idx) => [id, idx]));
+  return unique.sort((a, b) => {
+    const ia = prefIndex.has(a) ? prefIndex.get(a)! : Number.MAX_SAFE_INTEGER;
+    const ib = prefIndex.has(b) ? prefIndex.get(b)! : Number.MAX_SAFE_INTEGER;
+    if (ia !== ib) return ia - ib;
+    return a.localeCompare(b);
+  });
+}
+
+export async function fetchAvailableModels(
+  cfg: Pick<AiConfig, "presetId" | "provider" | "baseUrl" | "apiKey">,
+  signal?: AbortSignal
+): Promise<string[]> {
+  const presetId = matchAiPresetId(cfg);
+  const preset = getAiPreset(presetId);
+  const provider = cfg.provider ?? preset.provider;
+  const baseURL = normalizeBaseUrl(preset.requiresBaseUrl ? cfg.baseUrl : preset.baseUrl);
+  const apiKey = cfg.apiKey.trim();
+
+  if (!baseURL) return [];
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 12000);
+  const onExternalAbort = () => controller.abort();
+  signal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  try {
+    let response: Response;
+    if (provider === "anthropic") {
+      response = await proxyFallbackFetch(`${baseURL}/models`, {
+        method: "GET",
+        headers: {
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+        signal: controller.signal,
+      });
+    } else if (provider === "google") {
+      const endpoint = `${baseURL}/models?key=${encodeURIComponent(apiKey)}`;
+      response = await proxyFallbackFetch(endpoint, {
+        method: "GET",
+        signal: controller.signal,
+      });
+    } else {
+      const headers: Record<string, string> = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      response = await proxyFallbackFetch(`${baseURL}/models`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      });
+    }
+
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const errJson = (await response.json()) as { error?: { message?: string } | string; message?: string };
+        const msg =
+          typeof errJson.error === "string"
+            ? errJson.error
+            : errJson.error?.message || errJson.message;
+        if (msg) detail = msg;
+      } catch {
+        // ignore json parse failure
+      }
+      throw new Error(detail);
+    }
+
+    const payload = (await response.json()) as {
+      data?: Array<{ id?: string }>;
+      models?: Array<{ id?: string; name?: string; supportedGenerationMethods?: string[] }>;
+    };
+
+    let rawIds: string[] = [];
+    if (provider === "google" && Array.isArray(payload.models)) {
+      rawIds = payload.models
+        .filter((m) => {
+          const methods = m.supportedGenerationMethods;
+          const supportsChat = !methods || methods.includes("generateContent");
+          const name = m.name || m.id || "";
+          return supportsChat && /gemini/i.test(name);
+        })
+        .map((m) => (m.name || m.id || "").replace(/^models\//, ""));
+    } else if (Array.isArray(payload.data)) {
+      rawIds = payload.data.map((m) => m.id || "");
+    } else if (Array.isArray(payload.models)) {
+      rawIds = payload.models.map((m) => m.id || (m.name || "").replace(/^models\//, ""));
+    } else if (Array.isArray(payload)) {
+      rawIds = (payload as Array<string | { id?: string }>).map((m) =>
+        typeof m === "string" ? m : m.id || ""
+      );
+    }
+
+    if (presetId === "openai") {
+      rawIds = rawIds.filter((id) => !NON_CHAT_MODEL_RE.test(id) && /^(gpt-|o\d|chatgpt-)/i.test(id));
+    } else if (presetId === "openrouter") {
+      rawIds = rawIds.filter((id) => !NON_CHAT_MODEL_RE.test(id));
+    }
+
+    return sortModelsWithPreferred(rawIds, preset.fallbackModels);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", onExternalAbort);
+  }
+}
 
 const SYSTEM_PROMPT_ZH = `你是「留星 (KeepStar)」的记忆解说员——一位懂开源技术演进史、说话直白克制的资深开发者朋友。
 用户正在回顾自己过去几年 Star 过的 GitHub 仓库，决定「留存」还是「道别」。
@@ -28,50 +253,70 @@ function cleanQuotes(text: string): string {
   return text.trim().replace(/^["「]|["」]$/g, "");
 }
 
-function buildDisableThinkingParams(baseUrl: string, model: string): Record<string, unknown> {
-  const url = baseUrl.toLowerCase();
-  const m = model.toLowerCase();
-  if (url.includes("generativelanguage.googleapis.com") || m.includes("gemini") || m.startsWith("gpt-5") || /^o\d/.test(m)) {
-    return { reasoning_effort: "none" };
-  }
-  if (url.includes("volces.com") || url.includes("ark.") || m.includes("doubao") || m.includes("glm")) {
-    return { thinking: { type: "disabled" } };
-  }
-  return { enable_thinking: false };
+function serializeHeaders(initHeaders?: HeadersInit): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!initHeaders) return out;
+  new Headers(initHeaders).forEach((value, key) => {
+    out[key] = value;
+  });
+  return out;
 }
 
-async function sendCompletion(
-  cfg: AiConfig,
-  payload: Record<string, unknown>,
-  signal?: AbortSignal
-): Promise<Response> {
-  const endpoint = `${cfg.baseUrl.trim().replace(/\/+$/, "")}/chat/completions`;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    Accept: "text/event-stream, application/json",
-  };
-  if (cfg.apiKey.trim()) headers.Authorization = `Bearer ${cfg.apiKey.trim()}`;
-
+const proxyFallbackFetch: typeof fetch = async (input, init) => {
   try {
-    return await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-      signal,
-    });
+    return await fetch(input, init);
   } catch (err) {
-    if (signal?.aborted) throw err;
-    return await fetch("/api/ai/proxy", {
+    if (init?.signal?.aborted) throw err;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const method = init?.method || (input instanceof Request ? input.method : "POST");
+    const headers = serializeHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const body =
+      method === "GET" || method === "HEAD"
+        ? undefined
+        : typeof init?.body === "string"
+          ? init.body
+          : undefined;
+    return fetch("/api/ai/proxy", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        baseUrl: cfg.baseUrl.trim(),
-        apiKey: cfg.apiKey.trim(),
-        payload,
-      }),
-      signal,
+      body: JSON.stringify({ url, method, headers, body }),
+      signal: init?.signal,
     });
   }
+};
+
+async function resolveModel(cfg: AiConfig): Promise<LanguageModel> {
+  const provider = cfg.provider ?? "openai-compatible";
+  const baseURL = normalizeBaseUrl(cfg.baseUrl);
+  const apiKey = cfg.apiKey.trim();
+  const modelId = cfg.model.trim();
+
+  if (provider === "anthropic") {
+    const { createAnthropic } = await import("@ai-sdk/anthropic");
+    return createAnthropic({
+      baseURL: baseURL || undefined,
+      apiKey,
+      headers: { "anthropic-dangerous-direct-browser-access": "true" },
+      fetch: proxyFallbackFetch,
+    })(modelId);
+  }
+
+  if (provider === "google") {
+    const { createGoogle } = await import("@ai-sdk/google");
+    return createGoogle({
+      baseURL: baseURL || undefined,
+      apiKey,
+      fetch: proxyFallbackFetch,
+    })(modelId);
+  }
+
+  const { createOpenAICompatible } = await import("@ai-sdk/openai-compatible");
+  return createOpenAICompatible({
+    name: "custom",
+    baseURL,
+    apiKey: apiKey || "local",
+    fetch: proxyFallbackFetch,
+  }).chatModel(modelId);
 }
 
 export interface StreamOptions {
@@ -83,32 +328,14 @@ export async function testAiConnection(cfg: AiConfig): Promise<void> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), 15000);
   try {
-    const basePayload: Record<string, unknown> = {
-      model: cfg.model.trim(),
-      stream: false,
-      messages: [{ role: "user", content: "hi" }],
-    };
-    let resp = await sendCompletion(cfg, { ...basePayload, max_tokens: 16 }, controller.signal);
-    if (resp.status === 400 || resp.status === 422) {
-      resp = await sendCompletion(cfg, basePayload, controller.signal);
-    }
-    if (!resp.ok) {
-      let detail = "";
-      try {
-        const text = await resp.text();
-        const parsed = JSON.parse(text) as { error?: { message?: string } | string; message?: string };
-        detail = typeof parsed.error === "string"
-          ? parsed.error
-          : parsed.error?.message || parsed.message || "";
-      } catch {
-        // Ignore non-JSON error bodies.
-      }
-      throw new Error(detail ? `HTTP ${resp.status}: ${detail}` : `HTTP ${resp.status}`);
-    }
-    const data = (await resp.json()) as { choices?: unknown[] };
-    if (!Array.isArray(data?.choices)) {
-      throw new Error("Invalid response format (missing choices)");
-    }
+    const [{ generateText }, model] = await Promise.all([import("ai"), resolveModel(cfg)]);
+    await generateText({
+      model,
+      prompt: "hi",
+      maxOutputTokens: 32,
+      maxRetries: 0,
+      abortSignal: controller.signal,
+    });
   } catch (err) {
     if (controller.signal.aborted) {
       throw new Error("TIMEOUT");
@@ -140,75 +367,24 @@ export async function generateMemorySummary(
     readme_excerpt: readmeExcerpt,
   });
 
-  const baseBody: Record<string, unknown> = {
-    model: cfg.model.trim(),
+  const [{ streamText }, model] = await Promise.all([import("ai"), resolveModel(cfg)]);
+  const result = streamText({
+    model,
+    system: locale === "zh-CN" ? SYSTEM_PROMPT_ZH : SYSTEM_PROMPT_EN,
+    prompt: userPayload,
     temperature: 0.5,
-    max_tokens: cfg.enableThinking ? 1024 : 220,
-    stream: true,
-    messages: [
-      { role: "system", content: locale === "zh-CN" ? SYSTEM_PROMPT_ZH : SYSTEM_PROMPT_EN },
-      { role: "user", content: userPayload },
-    ],
-  };
+    maxOutputTokens: cfg.enableThinking ? 2048 : 1024,
+    abortSignal: options?.signal,
+  });
 
-  const disableThinking = !cfg.enableThinking;
-  const extraParams = disableThinking ? buildDisableThinkingParams(cfg.baseUrl, cfg.model) : {};
-
-  let resp = await sendCompletion(cfg, { ...baseBody, ...extraParams }, options?.signal);
-
-  // Some strict OpenAI-compatible endpoints reject provider-specific thinking flags with 400/422.
-  if (disableThinking && (resp.status === 400 || resp.status === 422)) {
-    resp = await sendCompletion(cfg, baseBody, options?.signal);
+  let full = "";
+  for await (const delta of result.textStream) {
+    if (!delta) continue;
+    full += delta;
+    options?.onDelta?.(full.replace(/^["「]/, ""));
   }
 
-  if (!resp.ok) {
-    throw new Error(`AI API error (${resp.status})`);
-  }
-
-  const contentType = resp.headers.get("content-type") || "";
-  if (contentType.includes("text/event-stream") && resp.body) {
-    const reader = resp.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let full = "";
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split(/\r?\n/);
-      buffer = lines.pop() ?? "";
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) continue;
-        const dataStr = trimmed.slice(5).trim();
-        if (!dataStr || dataStr === "[DONE]") continue;
-        try {
-          const parsed = JSON.parse(dataStr) as {
-            choices?: Array<{ delta?: { content?: string | null }; message?: { content?: string | null } }>;
-          };
-          const delta = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content;
-          if (delta) {
-            full += delta;
-            options?.onDelta?.(full.replace(/^["「]/, ""));
-          }
-        } catch {
-          // Ignore malformed keep-alive or partial SSE frames.
-        }
-      }
-    }
-
-    const content = cleanQuotes(full);
-    if (!content) throw new Error("Empty AI response");
-    return content;
-  }
-
-  const data = (await resp.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const content = cleanQuotes(data.choices?.[0]?.message?.content ?? "");
+  const content = cleanQuotes(full);
   if (!content) throw new Error("Empty AI response");
-  options?.onDelta?.(content);
   return content;
 }

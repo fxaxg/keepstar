@@ -1,9 +1,17 @@
 import { Loader2 } from "lucide-react";
+import { AiConfigForm } from "./AiConfigForm";
 import { Dialog } from "./Dialog";
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { testAiConnection } from "../lib/ai";
+import {
+  getAiPreset,
+  isLocalBaseUrl,
+  matchAiPresetId,
+  normalizeBaseUrl,
+  testAiConnection,
+} from "../lib/ai";
 import { storage } from "../lib/db";
+import type { AiConfig } from "../types";
 
 interface SettingsModalProps {
   open: boolean;
@@ -23,20 +31,13 @@ export function SettingsModal({
   onLogout,
 }: SettingsModalProps) {
   const { t } = useI18n();
-  const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
-  const [model, setModel] = useState("gpt-4o-mini");
-  const [apiKey, setApiKey] = useState("");
-  const [enableThinking, setEnableThinking] = useState(false);
+  const [aiCfg, setAiCfg] = useState<AiConfig>(() => storage.getAiConfig());
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const cfg = storage.getAiConfig();
-    setBaseUrl(cfg.baseUrl);
-    setModel(cfg.model);
-    setApiKey(cfg.apiKey);
-    setEnableThinking(Boolean(cfg.enableThinking));
+    setAiCfg(storage.getAiConfig());
     setError(null);
     setTesting(false);
   }, [open]);
@@ -46,13 +47,30 @@ export function SettingsModal({
   const handleSave = async () => {
     if (testing) return;
     setError(null);
-    const trimmedUrl = baseUrl.trim();
-    const trimmedModel = model.trim();
-    const trimmedKey = apiKey.trim();
-    const cfg = { baseUrl: trimmedUrl, model: trimmedModel, apiKey: trimmedKey, enableThinking };
+    const presetId = matchAiPresetId(aiCfg);
+    const preset = getAiPreset(presetId);
+    const trimmedUrl = preset.requiresBaseUrl ? normalizeBaseUrl(aiCfg.baseUrl) : preset.baseUrl;
+    const trimmedModel = aiCfg.model.trim();
+    const trimmedKey = aiCfg.apiKey.trim();
+    const cfg: AiConfig = {
+      presetId,
+      provider: preset.provider,
+      baseUrl: trimmedUrl,
+      model: trimmedModel,
+      apiKey: trimmedKey,
+      enableThinking: Boolean(aiCfg.enableThinking),
+      profiles: {
+        ...aiCfg.profiles,
+        [presetId]: {
+          apiKey: trimmedKey,
+          model: trimmedModel,
+          baseUrl: preset.requiresBaseUrl ? trimmedUrl : undefined,
+        },
+      },
+    };
 
     // 允许用户通过清空 Key（非本地接口）或地址来关闭 AI 速览
-    const isLocal = trimmedUrl.includes("localhost") || trimmedUrl.includes("127.0.0.1");
+    const isLocal = isLocalBaseUrl(trimmedUrl);
     const wantsEnable = Boolean(trimmedUrl && trimmedModel && (trimmedKey || isLocal));
     if (!wantsEnable) {
       if (trimmedKey && (!trimmedUrl || !trimmedModel)) {
@@ -89,48 +107,14 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div className="field-group">
-          <label className="field-label">{t("settings.baseUrl")}</label>
-          <input
-            className="field-input"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="https://api.openai.com/v1"
-          />
-        </div>
-
-        <div className="field-group">
-          <label className="field-label">{t("settings.model")}</label>
-          <input
-            className="field-input"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="gpt-4o-mini / deepseek-chat / gemini-2.5-flash"
-          />
-        </div>
-
-        <div className="field-group">
-          <label className="field-label">{t("settings.apiKey")}</label>
-          <input
-            className="field-input"
-            type="password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder="sk-..."
-          />
-        </div>
-
-        <label className="toggle-row">
-          <span className="toggle-copy">
-            <span className="toggle-title">{t("settings.thinkingLabel")}</span>
-            <span className="toggle-hint">{t("settings.thinkingHint")}</span>
-          </span>
-          <input
-            type="checkbox"
-            checked={enableThinking}
-            onChange={(e) => setEnableThinking(e.target.checked)}
-          />
-        </label>
+        <AiConfigForm
+          value={aiCfg}
+          onChange={(next) => {
+            setAiCfg(next);
+            if (error) setError(null);
+          }}
+          showThinkingToggle
+        />
 
         {error && <p role="alert" className="error-text">{error}</p>}
 

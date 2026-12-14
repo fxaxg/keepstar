@@ -9,6 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@ai-sdk/google": "^4.0.139",
+    "@ai-sdk/openai-compatible": "^3.0.105",
+    "ai": "^7.1.5",
     "lucide-react": "^1.91.0",
     "motion": "^15.0.2",
     "react": "^19.0.0",

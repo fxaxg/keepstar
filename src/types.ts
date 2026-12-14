@@ -86,11 +86,30 @@ export interface FarewellItem {
   url: string;
 }
 
+export type AiProviderKind = "openai-compatible" | "anthropic" | "google";
+
+export type AiPresetId =
+  | "deepseek"
+  | "openai"
+  | "anthropic"
+  | "google"
+  | "openrouter"
+  | "custom";
+
+export interface AiProviderProfile {
+  apiKey?: string;
+  model?: string;
+  baseUrl?: string;
+}
+
 export interface AiConfig {
+  presetId?: AiPresetId;
+  provider?: AiProviderKind;
   baseUrl: string;
   model: string;
   apiKey: string;
   enableThinking?: boolean;
+  profiles?: Partial<Record<AiPresetId, AiProviderProfile>>;
 }
 
 export type ConstellationMode = "focus" | "always" | "off";
