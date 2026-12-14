@@ -6,7 +6,6 @@ import { sampleRepos } from "./components/Demo";
 import { Dialog } from "./components/Dialog";
 import { Guide } from "./components/Landing";
 import { Review } from "./components/Review";
-import { Sky } from "./components/Sky";
 import { useI18n } from "./i18n";
 import { generateMemorySummary } from "./lib/ai";
 import { storage } from "./lib/db";
@@ -20,6 +19,7 @@ const FarewellDrawer = lazy(() => import("./components/FarewellDrawer").then(m =
 const AuthView = lazy(() => import("./components/AuthView").then(m => ({ default: m.AuthView })));
 
 type Panel = "auth" | "guide" | "settings" | "drawer" | null;
+const EMPTY_REPOS: RepoRecord[] = [];
 
 export default function App() {
   const { locale, cycleLocale, t } = useI18n();
@@ -40,9 +40,10 @@ export default function App() {
   const [repos, setRepos] = useState<RepoRecord[] | null>(null);
   const [session, setSession] = useState(0);
   const [syncing, setSyncing] = useState(false);
-  const [preview, setPreview] = useState<RepoRecord[]>([]);
   const [syncCount, setSyncCount] = useState(0);
+  const [syncStage, setSyncStage] = useState(0);
   const [syncFailed, setSyncFailed] = useState(false);
+  const [syncExiting, setSyncExiting] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [toast, setToast] = useState<string>();
   const [loadingIds, setLoadingIds] = useState(new Set<string>());
@@ -136,15 +137,39 @@ export default function App() {
     setSession(n => n + 1);
   }
 
+  const showSyncLayer = Boolean(token && onboarded && !repos);
+  const prevShowSync = useRef(showSyncLayer);
+  const lastSyncCount = useRef(0);
+  if (syncCount > 0) lastSyncCount.current = syncCount;
+
+  useEffect(() => {
+    if (prevShowSync.current && !showSyncLayer && !syncFailed) {
+      setSyncExiting(true);
+      const timer = window.setTimeout(() => setSyncExiting(false), 440);
+      prevShowSync.current = showSyncLayer;
+      return () => clearTimeout(timer);
+    }
+    prevShowSync.current = showSyncLayer;
+  }, [showSyncLayer, syncFailed]);
+
+  useEffect(() => {
+    if (!syncing || repos) {
+      setSyncStage(0);
+      return;
+    }
+    const timer = window.setInterval(() => setSyncStage(n => (n + 1) % 4), 3200);
+    return () => clearInterval(timer);
+  }, [syncing, repos]);
+
   async function sync(activeToken: string) {
     setSyncing(true);
     setSyncFailed(false);
+    setSyncExiting(false);
+    lastSyncCount.current = 0;
     try {
       const { login: user, repos: incoming } = await fetchAllStarsAndFootprints(activeToken, page => {
         if (repos || storage.getToken() !== activeToken) return;
         setSyncCount(page.length);
-        // 保持首批星座的位置稳定，完整列表到齐后再切入可操作的星空。
-        setPreview(current => current.length ? current : page.slice(0, 80));
       });
       if (storage.getToken() !== activeToken) return;
       storage.setLogin(user);
@@ -158,7 +183,6 @@ export default function App() {
     } finally {
       setSyncing(false);
       setSyncCount(0);
-      setPreview([]);
     }
   }
 
@@ -412,31 +436,66 @@ export default function App() {
           {soundButton}
         </nav>
       </header>
-      {displayed ? (
-        <Review key={session} repos={displayed} home={!token && !demo} guest={!token} login={login}
-          play={play} busy={syncing || committing} onDemo={enterDemo} onExitDemo={exitDemo}
-          demoPickSignal={demoPickSignal} onLogin={onLogin} onDrawer={onDrawer}
-          onSettings={onSettings} onRead={onRead} loadingIds={loadingIds}
-          streamingSummaries={streamingSummaries} dustBrightness={dustBrightness}
-          constellationMode={constellationMode} autoAdvance={autoAdvance}
-          aiConfigured={!!aiConfig}
-          searchOpen={searchOpen}
-          onCloseSearch={() => setSearchOpen(false)}
-          onDecision={decide} onRestart={() => restart()} />
-      ) : (
-        <>
-          <Sky repos={preview} dustBrightness={dustBrightness} constellationMode={constellationMode} onPet={() => play("pet")} />
-          {!onboarded ?
-            <div className="onboarding"><Suspense fallback={null}><AuthView step={2} login={login} onFinishOnboarding={() => {
-              refreshAi(); setOnboarded(true);
-            }} /></Suspense></div> :
-            <div className="hero-copy reviewing" role="status">
-              <h1>{t(syncFailed ? "sky.syncError" : "state.syncingEyebrow")}</h1>
-              <p>{syncCount > 0 ? t("state.syncCount", { count: syncCount })
-                : t(syncFailed ? "sky.retryHint" : "state.syncingSub")}</p>
-              {syncFailed && token && <button className="action warm" onClick={() => sync(token)}>{t("topbar.sync")}</button>}
-            </div>}
-        </>
+      <Review
+        key={session}
+        repos={displayed ?? EMPTY_REPOS}
+        home={!token && !demo}
+        guest={!token}
+        login={login}
+        play={play}
+        busy={syncing || committing}
+        onDemo={enterDemo}
+        onExitDemo={exitDemo}
+        demoPickSignal={demoPickSignal}
+        onLogin={onLogin}
+        onDrawer={onDrawer}
+        onSettings={onSettings}
+        onRead={onRead}
+        loadingIds={loadingIds}
+        streamingSummaries={streamingSummaries}
+        dustBrightness={dustBrightness}
+        constellationMode={constellationMode}
+        autoAdvance={autoAdvance}
+        aiConfigured={!!aiConfig}
+        searchOpen={searchOpen}
+        onCloseSearch={() => setSearchOpen(false)}
+        overlay={displayed ? undefined : (
+          !onboarded ? (
+            <div className="onboarding">
+              <Suspense fallback={null}>
+                <AuthView step={2} login={login} onFinishOnboarding={() => {
+                  refreshAi();
+                  setOnboarded(true);
+                }} />
+              </Suspense>
+            </div>
+          ) : true
+        )}
+        onDecision={decide}
+        onRestart={() => restart()}
+      />
+      {(showSyncLayer || syncExiting) && (
+        <div
+          className={`hero-copy reviewing${syncFailed ? "" : " syncing-stage"}${syncExiting ? " sync-exiting" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          {!syncFailed && (
+            <div className="sync-pill">
+              <Sparkles size={14} className="sync-pill-icon" aria-hidden="true" />
+              <span>
+                {(syncCount || lastSyncCount.current) > 0
+                  ? t("state.syncCount", { count: syncCount || lastSyncCount.current })
+                  : t("state.syncingTitle")}
+              </span>
+            </div>
+          )}
+          <h1>{t(syncFailed ? "sky.syncError" : "state.syncingEyebrow")}</h1>
+          <p key={syncFailed ? "err" : syncStage} className={syncFailed ? undefined : "sync-whisper"}>
+            {syncFailed ? t("sky.retryHint") : t(`state.syncStage${syncStage + 1}`)}
+          </p>
+          {syncFailed && token && <button className="action warm" onClick={() => sync(token)}>{t("topbar.sync")}</button>}
+        </div>
       )}
       {panel === "guide" && <Guide onClose={closePanel} />}
       <Suspense fallback={null}>

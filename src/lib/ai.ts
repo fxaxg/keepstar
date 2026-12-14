@@ -79,6 +79,46 @@ export interface StreamOptions {
   signal?: AbortSignal;
 }
 
+export async function testAiConnection(cfg: AiConfig): Promise<void> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const basePayload: Record<string, unknown> = {
+      model: cfg.model.trim(),
+      stream: false,
+      messages: [{ role: "user", content: "hi" }],
+    };
+    let resp = await sendCompletion(cfg, { ...basePayload, max_tokens: 16 }, controller.signal);
+    if (resp.status === 400 || resp.status === 422) {
+      resp = await sendCompletion(cfg, basePayload, controller.signal);
+    }
+    if (!resp.ok) {
+      let detail = "";
+      try {
+        const text = await resp.text();
+        const parsed = JSON.parse(text) as { error?: { message?: string } | string; message?: string };
+        detail = typeof parsed.error === "string"
+          ? parsed.error
+          : parsed.error?.message || parsed.message || "";
+      } catch {
+        // Ignore non-JSON error bodies.
+      }
+      throw new Error(detail ? `HTTP ${resp.status}: ${detail}` : `HTTP ${resp.status}`);
+    }
+    const data = (await resp.json()) as { choices?: unknown[] };
+    if (!Array.isArray(data?.choices)) {
+      throw new Error("Invalid response format (missing choices)");
+    }
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error("TIMEOUT");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function generateMemorySummary(
   cfg: AiConfig,
   repo: RepoRecord,

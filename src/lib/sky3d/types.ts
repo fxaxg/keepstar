@@ -64,6 +64,8 @@ export interface StarVisual {
   fireflySprite?: THREE.Sprite;
   fallProgress: number;
   currentOpacity: number;
+  spawnDelay: number;
+  spawnProgress: number;
 }
 
 export const STATUS_STYLE: Record<string, { color: number; emissive: number; glow: string }> = {

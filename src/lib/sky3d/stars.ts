@@ -97,6 +97,7 @@ export class StarFieldLayer {
   public readonly root = new THREE.Group();
   public visuals: StarVisual[] = [];
   private batch?: StarBatch;
+  private seenIds = new Set<string>();
 
   constructor(private res: StarFieldResources) {}
 
@@ -104,7 +105,11 @@ export class StarFieldLayer {
     this.clear();
     const { repos, points, login } = data;
     const loginLower = login?.toLowerCase() ?? "";
-    if (!points.length) return;
+    if (!points.length) {
+      this.seenIds.clear();
+      return;
+    }
+    const nextSeen = new Set<string>();
     this.batch = new StarBatch(this.res, points.length);
     this.root.add(this.batch.stars, this.batch.halos);
     const now = new Date();
@@ -128,9 +133,14 @@ export class StarFieldLayer {
       const basePos = new THREE.Vector3(x, y, z);
       const baseScale = Math.max(4.5, p.size * 0.58 * persp);
 
+      const alreadySeen = this.seenIds.has(repo.nameWithOwner);
+      nextSeen.add(repo.nameWithOwner);
+      const spawnDelay = alreadySeen ? 0 : hashUnit(i * 71 + 19) * 0.55;
+      const spawnProgress = alreadySeen ? 1 : 0;
+
       const body = new THREE.Object3D();
       body.position.copy(basePos);
-      body.scale.setScalar(baseScale);
+      body.scale.setScalar(alreadySeen ? baseScale : baseScale * 0.25);
       const tiltRad = THREE.MathUtils.degToRad(p.tilt);
       body.rotation.z = tiltRad;
 
@@ -211,9 +221,12 @@ export class StarFieldLayer {
         flareSprite,
         fireflySprite,
         fallProgress: repo.decision === "farewell" ? 1 : 0,
-        currentOpacity: 1,
+        currentOpacity: alreadySeen ? 1 : 0,
+        spawnDelay,
+        spawnProgress,
       });
     }
+    this.seenIds = nextSeen;
   }
 
   public syncDecisions(repos: Sky3DSceneData["repos"]) {
@@ -282,9 +295,20 @@ export class StarFieldLayer {
         continue;
       }
 
+      if (v.spawnProgress < 1) {
+        if (reducedMotion) {
+          v.spawnProgress = 1;
+        } else if (v.spawnDelay > 0) {
+          v.spawnDelay = Math.max(0, v.spawnDelay - dt);
+        } else {
+          v.spawnProgress = Math.min(1, v.spawnProgress + dt * 1.9);
+        }
+      }
+      const spawnEase = 1 - Math.pow(1 - v.spawnProgress, 3);
+
       const matched = matchesStarFilter(v, filter);
       const targetOpacity =
-        selIdx != null
+        (selIdx != null
           ? isSelected || isCompanion
             ? 1
             : 0.18
@@ -296,11 +320,12 @@ export class StarFieldLayer {
               : 0.08
             : v.repo.decision
               ? 0.5
-              : 1;
+              : 1) * spawnEase;
       v.currentOpacity += (targetOpacity - v.currentOpacity) * Math.min(1, dt * 8);
 
       const targetScale =
         v.baseScale *
+        (0.25 + 0.75 * spawnEase) *
         (isSelected ? SELECTED_STAR_SCALE : isHovered ? 1.32 : isCompanion ? COMPANION_SCALE : filter && matched ? 1.14 : 1);
       const nextScale = THREE.MathUtils.lerp(v.body.scale.x, targetScale, Math.min(1, dt * 10));
       v.body.scale.setScalar(nextScale);

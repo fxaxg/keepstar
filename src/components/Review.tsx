@@ -1,5 +1,5 @@
 import "./review.css";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, RotateCcw, Sparkles, Star, Undo2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { reviewOrder, starStatus, toCardView } from "../lib/deck";
@@ -41,10 +41,11 @@ interface ReviewProps {
   searchOpen: boolean;
   onCloseSearch: () => void;
   onSettings: () => void;
+  overlay?: ReactNode;
 }
 
 export function Review(props: ReviewProps) {
-  const { repos, guest, home, login, play, onLogin, onDemo, onExitDemo, demoPickSignal, busy } = props;
+  const { repos, guest, home, login, play, onLogin, onDemo, onExitDemo, demoPickSignal, busy, overlay } = props;
   const { t, locale } = useI18n();
   const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
@@ -277,18 +278,18 @@ export function Review(props: ReviewProps) {
       <Sky
         repos={repos}
         guest={guest}
-        selected={selected}
-        advancing={!!selected && (direction !== 0 || switchingStar)}
+        selected={overlay ? undefined : selected}
+        advancing={!overlay && !!selected && (direction !== 0 || switchingStar)}
         login={login}
         dustBrightness={props.dustBrightness}
         constellationMode={props.constellationMode}
-        filter={skyFilter}
-        hoveredCompanionId={hoveredCompanionId}
-        onHoverCompanion={setHoveredCompanionId}
-        onPick={pick}
+        filter={overlay ? null : skyFilter}
+        hoveredCompanionId={overlay ? undefined : hoveredCompanionId}
+        onHoverCompanion={overlay ? undefined : setHoveredCompanionId}
+        onPick={overlay ? undefined : pick}
         onPet={handlePet}
       />
-      {home ? <Landing onLogin={onLogin} onPick={pickRandom} /> : !selected && (
+      {overlay ? overlay : home ? <Landing onLogin={onLogin} onPick={pickRandom} /> : !selected && (
         <section className="hero-copy reviewing" aria-live="polite">
           {progress}
           {done ? (
@@ -320,7 +321,7 @@ export function Review(props: ReviewProps) {
           )}
         </section>
       )}
-      {!home && !selected && <div className="legend" role="group" aria-label={t("landing.starAtlasTitle")}>
+      {!overlay && !home && !selected && <div className="legend" role="group" aria-label={t("landing.starAtlasTitle")}>
         {(["active", "quiet", "archived", "unknown"] as const).map(s =>
           (s !== "unknown" || filterCounts.unknown > 0) && (
             <button
@@ -388,7 +389,7 @@ export function Review(props: ReviewProps) {
           </div>
         </div>}
       </div>
-      {guest && !home && !done && reviewed >= 3 && !nudgeDismissed && (
+      {!overlay && guest && !home && !done && reviewed >= 3 && !nudgeDismissed && (
         <aside className={`demo-nudge${selected ? " reviewing" : ""}`} role="status" aria-live="polite">
           <Sparkles size={15} className="demo-nudge-icon" aria-hidden="true" />
           <span className="demo-nudge-text">{t("landing.demoNudge")}</span>

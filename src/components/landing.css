@@ -218,8 +218,23 @@
   transform: translateY(-50%);
   text-align: center;
   pointer-events: none;
-  animation: fade-in .65s ease;
+  animation: hero-enter .68s cubic-bezier(.22, 1, .36, 1) .14s backwards;
   text-shadow: 0 2px 18px #0c102633;
+}
+@keyframes hero-enter {
+  from { opacity: 0; transform: translateY(calc(-50% + 10px)); }
+  to { opacity: 1; transform: translateY(-50%); }
+}
+.syncing-stage {
+  animation: hero-enter .45s cubic-bezier(.22, 1, .36, 1) backwards;
+}
+.sync-exiting {
+  animation: sync-exit .42s cubic-bezier(.4, 0, .2, 1) forwards;
+  pointer-events: none;
+}
+@keyframes sync-exit {
+  from { opacity: 1; transform: translateY(-50%) scale(1); }
+  to { opacity: 0; transform: translateY(calc(-50% - 12px)) scale(0.985); }
 }
 .reviewing h1 {
   font: 600 clamp(30px, 3.15vw, 58px)/1.28 var(--display);
@@ -281,6 +296,46 @@
 .total-progress progress::-webkit-progress-value { background: #ffde95; transition: width .34s; }
 .total-progress progress::-moz-progress-bar { background: #ffde95; }
 .reviewing p { font-size: clamp(14px, 1.12vw, 18px); margin: 14px auto 26px; }
+.syncing-stage h1 {
+  animation: sync-glow 2.8s ease-in-out infinite;
+}
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  margin-bottom: 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8b0;
+  background: rgba(255, 220, 140, 0.12);
+  border: 1px solid rgba(255, 224, 150, 0.36);
+  box-shadow: 0 0 24px rgba(255, 214, 128, 0.16);
+  backdrop-filter: blur(8px);
+}
+.sync-pill-icon {
+  color: #ffdc82;
+  animation: sync-twinkle 2.2s ease-in-out infinite;
+}
+.sync-whisper {
+  color: rgba(242, 244, 255, 0.92);
+  text-shadow: 0 2px 14px rgba(8, 14, 38, 0.55);
+  animation: sync-whisper-in 0.55s cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes sync-glow {
+  0%, 100% { opacity: 1; text-shadow: 0 2px 20px rgba(255, 226, 156, 0.18); }
+  50% { opacity: 0.84; text-shadow: 0 2px 32px rgba(255, 226, 156, 0.44); }
+}
+@keyframes sync-twinkle {
+  0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  50% { opacity: 0.55; transform: scale(0.84) rotate(18deg); }
+}
+@keyframes sync-whisper-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .legend {
   position: absolute;
   justify-content: center;
