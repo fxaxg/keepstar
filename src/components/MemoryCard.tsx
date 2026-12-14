@@ -8,7 +8,9 @@ import type { CardView } from "../types";
 interface MemoryCardProps {
   card: CardView;
   expanded: boolean;
-  aiConfigured: boolean;
+  continuous: boolean;
+  onContinuousChange: (enabled: boolean) => void;
+  aiSetup?: { label: string; onClick: () => void };
   aiLoading: boolean;
   aiStreamingText?: string;
   hoveredCompanionId?: string;
@@ -16,7 +18,6 @@ interface MemoryCardProps {
   onHoverCompanion?: (id: string | undefined) => void;
   onToggleExpand: () => void;
   onDecide: (decision: "keep" | "farewell") => void;
-  onOpenAiSettings?: () => void;
 }
 
 function Cover({ card }: { card: CardView }) {
@@ -67,7 +68,9 @@ export default function CardDeck({ direction, current, onReady }: CardDeckProps)
 function MemoryCard({
   card,
   expanded,
-  aiConfigured,
+  continuous,
+  onContinuousChange,
+  aiSetup,
   aiLoading,
   aiStreamingText,
   hoveredCompanionId,
@@ -75,7 +78,6 @@ function MemoryCard({
   onHoverCompanion,
   onToggleExpand,
   onDecide,
-  onOpenAiSettings,
 }: MemoryCardProps) {
   const { t, locale } = useI18n();
   const body = useRef<HTMLDivElement>(null);
@@ -137,83 +139,19 @@ function MemoryCard({
 
       <div className="card-body" ref={body}>
         <Cover key={card.ogImageUrl} card={card} />
-        <div className="memory-header">
-          <div className="duration-trigger" tabIndex={0}>
-            <History size={15} /><span>{t("card.accompaniedPrefix")}</span>
-            <span className="duration-value">{card.starredDuration}</span>
-            <span className="exact-tooltip">
-              {t("card.starredAtTooltip", { exact: card.starredExact })}
-            </span>
-          </div>
-        </div>
-
-        <div className="repo-visual">
-          <div className="repo-visual-top">
+        <header className="repo-header">
+          <h2 className="repo-title">
+            <span className="repo-owner">{card.owner} /</span>{" "}
+            <span className="repo-name">{card.name}</span>
+          </h2>
+          <div className="repo-stats">
             <span className="lang-chip">
               <span className="lang-dot" style={{ background: card.langColor }} />
               {card.lang}
             </span>
             <span className="star-chip"><Star size={13} fill="currentColor" /> {card.stars}</span>
           </div>
-
-          <div className="repo-visual-bottom">
-            <div className="repo-title-wrap">
-              <span className="repo-owner">{card.owner} /</span>
-              <h2 className="repo-name">{card.name}</h2>
-            </div>
-          </div>
-        </div>
-
-        {card.companions.length > 0 ? (
-          <div className="context-quote companions-quote">
-            <span>
-              {locale === "zh-CN"
-                ? `${card.starredYearMonth}那一周，你还点亮了`
-                : `That week in ${card.starredYearMonth}, you also starred`}
-            </span>
-            <span className="companion-chips">
-              {card.companions.slice(0, 5).map((comp) => (
-                <button
-                  key={comp.id}
-                  type="button"
-                  className={`companion-chip${hoveredCompanionId === comp.id ? " active" : ""}`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onMouseEnter={() => onHoverCompanion?.(comp.id)}
-                  onMouseLeave={() => onHoverCompanion?.(undefined)}
-                  onFocus={() => onHoverCompanion?.(comp.id)}
-                  onBlur={() => onHoverCompanion?.(undefined)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectCompanion?.(comp.id);
-                  }}
-                >
-                  {comp.name}
-                </button>
-              ))}
-              {card.companions.length > 5 && (
-                <span className="companion-more">
-                  {locale === "zh-CN"
-                    ? `等 ${card.companions.length} 个项目`
-                    : `+${card.companions.length - 5} more`}
-                </span>
-              )}
-            </span>
-          </div>
-        ) : (
-          <p className="context-quote">{card.contextQuote}</p>
-        )}
-
-        {card.signal && (
-          <div className={`signal-card ${card.signal.kind}`}>
-            <span className="signal-icon" aria-hidden="true">
-              {SignalIcon && <SignalIcon size={17} />}
-            </span>
-            <div className="signal-body">
-              <div className="signal-title">{card.signal.title}</div>
-              <div className="signal-detail">{card.signal.detail}</div>
-            </div>
-          </div>
-        )}
+        </header>
 
         <div className="ai-summary">
           <div className="ai-label-row">
@@ -225,9 +163,9 @@ function MemoryCard({
                   ? t("card.aiLabelLoading")
                   : t("card.aiLabelFallback")}
             </span>
-            {onOpenAiSettings && !aiConfigured && !card.isAiSummary && !aiStreamingText && (
-              <button className="ai-unlock-link" onClick={onOpenAiSettings}>
-                {t("card.aiUnlockLink")}
+            {aiSetup && !card.isAiSummary && !aiLoading && !aiStreamingText && (
+              <button className="ai-setup" type="button" onPointerDown={e => e.stopPropagation()} onClick={aiSetup.onClick}>
+                <Sparkles size={14} aria-hidden="true" />{aiSetup.label}
               </button>
             )}
           </div>
@@ -241,6 +179,70 @@ function MemoryCard({
               card.summaryText
             )}
           </p>
+        </div>
+
+        <div className="memory-timeline">
+          <div className="memory-event">
+            <span className="event-icon" aria-hidden="true"><History size={17} /></span>
+            <div>
+              <div className="duration-trigger" tabIndex={0}>
+                {t("card.accompaniedPrefix")} <span className="duration-value">{card.starredDuration}</span>
+                <span className="exact-tooltip">
+                  {t("card.starredAtTooltip", { exact: card.starredExact })}
+                </span>
+              </div>
+              {card.companions.length > 0 ? (
+                <div className="context-quote companions-quote">
+                  <span>
+                    {locale === "zh-CN"
+                      ? `${card.starredYearMonth}那一周，你还点亮了`
+                      : `That week in ${card.starredYearMonth}, you also starred`}
+                  </span>
+                  <span className="companion-chips">
+                    {card.companions.slice(0, 5).map((comp) => (
+                      <button
+                        key={comp.id}
+                        type="button"
+                        className={`companion-chip${hoveredCompanionId === comp.id ? " active" : ""}`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onMouseEnter={() => onHoverCompanion?.(comp.id)}
+                        onMouseLeave={() => onHoverCompanion?.(undefined)}
+                        onFocus={() => onHoverCompanion?.(comp.id)}
+                        onBlur={() => onHoverCompanion?.(undefined)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectCompanion?.(comp.id);
+                        }}
+                      >
+                        {comp.name}
+                      </button>
+                    ))}
+                    {card.companions.length > 5 && (
+                      <span className="companion-more">
+                        {locale === "zh-CN"
+                          ? `等 ${card.companions.length} 个项目`
+                          : `+${card.companions.length - 5} more`}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <p className="context-quote">{card.contextQuote}</p>
+              )}
+            </div>
+          </div>
+
+          {card.signal && (
+            <div className={`memory-event ${card.signal.kind}`}>
+              <span className="event-icon" aria-hidden="true">
+                {SignalIcon && <SignalIcon size={17} />}
+              </span>
+              <div>
+                <div className="signal-title">{card.signal.title}</div>
+                <div className="signal-detail">{card.signal.detail}</div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="details-wrapper" inert={!expanded}>
@@ -279,7 +281,11 @@ function MemoryCard({
         </div>
       </div>
 
-      <div className="card-footer">
+      <div className="card-footer" onPointerDown={e => e.stopPropagation()}>
+        <label className="auto-next">
+          <input type="checkbox" checked={continuous} onChange={e => onContinuousChange(e.target.checked)} />
+          {t("sky.auto")}
+        </label>
         <button className="expand-trigger" type="button" aria-expanded={expanded} onClick={onToggleExpand}>
           <span>{expanded ? t("card.collapse") : t("card.expand")}</span>
           <kbd className="kbd surface">Space</kbd>

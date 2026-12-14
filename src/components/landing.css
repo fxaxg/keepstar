@@ -106,7 +106,7 @@
   max-width: 59vw;
 }
 .hero-actions { gap: 16px; justify-content: center; }
-.hero-copy button, .review-stage button, .review-controls label { pointer-events: auto; }
+.hero-copy button, .review-stage button { pointer-events: auto; }
 .action {
   justify-content: center;
   min-height: clamp(48px, 6vh, 60px);

@@ -57,6 +57,7 @@
     "aiLabelLoading": "正在生成 AI 记忆速览…",
     "aiLabelFallback": "仓库简介",
     "aiUnlockLink": "配置 AI 解锁速览",
+    "aiSignInLink": "登录后配置 AI 速览",
     "metaLastCommit": "最后 Commit",
     "metaLastRelease": "最新 Release",
     "metaCreatedAt": "仓库诞生于",

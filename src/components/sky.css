@@ -522,12 +522,21 @@
   background: rgba(255, 255, 255, 0.16);
 }
 
+.universe:has(.review-bar) .sky-zoom-controls {
+  right: auto;
+  left: clamp(16px, 2.8vw, 32px);
+}
 .universe:has(.review-bar) .cat {
   left: 26%;
   top: 40%;
   width: min(22vh, 19vw);
 }
 @media (max-width: 960px) {
+  .universe:has(.review-bar) .sky-zoom-controls {
+    left: auto;
+    right: 12px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+  }
   .universe:has(.review-bar) .moon { height: 17%; }
   .universe:has(.review-bar) .cat { top: 50%; left: 50%; width: 18dvh; }
   .universe:has(.expanded) .cat { opacity: 0; pointer-events: none; }

@@ -333,13 +333,16 @@ export function Review(props: ReviewProps) {
         <div className="card-deck">
           {!home && <Suspense fallback={null}>
             <CardDeck onReady={setDeckReady} direction={direction} current={card && selected && revealed ? {
-              card, expanded, aiConfigured: props.aiConfigured,
+              card, expanded, continuous, onContinuousChange: setContinuous,
               aiLoading: props.loadingIds.has(card.id),
               aiStreamingText: props.streamingSummaries[card.id],
               hoveredCompanionId,
               onSelectCompanion: id => pick(id),
               onHoverCompanion: setHoveredCompanionId,
-              onOpenAiSettings: guest ? undefined : props.onSettings,
+              aiSetup: props.aiConfigured ? undefined : {
+                label: t(guest ? "card.aiSignInLink" : "card.aiUnlockLink"),
+                onClick: guest ? onLogin : props.onSettings,
+              },
               onToggleExpand: toggleExpand, onDecide: decide,
             } : null} />
           </Suspense>}
@@ -354,7 +357,6 @@ export function Review(props: ReviewProps) {
               <Star size={16} fill="currentColor" />{t("dock.keep")}<kbd className="kbd warm">D</kbd><ArrowRight size={18} />
             </button>
           </div>
-          <label><input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)} />{t("sky.auto")}</label>
         </div>}
       </div>
       {props.searchOpen && (

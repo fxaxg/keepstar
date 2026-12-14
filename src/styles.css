@@ -111,7 +111,7 @@ button:disabled { cursor: default; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   color: var(--text-tertiary);
@@ -170,12 +170,11 @@ button:disabled { cursor: default; }
   line-height: 1.65;
 }
 
-.context-quote {
-  font-size: 12.8px;
-  line-height: 1.65;
+.context-quote, .signal-detail {
+  margin-top: 3px;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--text-tertiary);
-  padding-left: 11px;
-  border-left: 2px solid var(--border-strong);
 }
 
 .meta-list {
@@ -232,29 +231,66 @@ button:disabled { cursor: default; }
 
 /* Card Footer */
 .card-footer {
-  padding: 10px 22px 13px;
+  padding: 5px var(--card-inset);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 12px;
   border-top: 1px solid var(--border);
   background: var(--bg-elevated);
   flex-shrink: 0;
 }
 
+.auto-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.auto-next input {
+  flex: none;
+  appearance: none;
+  width: 30px;
+  height: 18px;
+  border-radius: 12px;
+  background: var(--border-strong);
+  cursor: pointer;
+}
+.auto-next input::before {
+  content: "";
+  display: block;
+  margin: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+.auto-next input:checked { background: var(--gold); }
+.auto-next input:checked::before { transform: translateX(12px); background: var(--bg-elevated); }
+@media (forced-colors: active) {
+  .auto-next input { appearance: auto; }
+  .auto-next input::before { display: none; }
+}
 .expand-trigger {
   background: none;
   border: none;
-  color: var(--text-tertiary);
   font-family: var(--font-sans);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  padding: 4px 12px;
-  border-radius: 999px;
-  transition: all 0.2s ease;
+  flex-shrink: 0;
+  min-height: 40px;
+  margin-right: -8px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  color: var(--text-secondary);
+  transition: background .2s, color .2s;
 }
 
 .expand-trigger:hover {
