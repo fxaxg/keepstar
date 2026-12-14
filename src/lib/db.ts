@@ -95,13 +95,13 @@ export const storage = {
           ambient: parsed.ambient !== undefined ? Boolean(parsed.ambient) : true,
           ambientVolume: Number.isFinite(aVol) && aVol >= 0 && aVol <= 1 ? aVol : fallbackVol,
           effects: parsed.effects !== undefined ? Boolean(parsed.effects) : true,
-          effectsVolume: Number.isFinite(eVol) && eVol >= 0 && eVol <= 1 ? eVol : Math.min(1, fallbackVol + 0.05),
+          effectsVolume: Number.isFinite(eVol) && eVol >= 0 && eVol <= 1 ? eVol : Math.max(0, fallbackVol - 0.1),
         };
       }
     } catch {
       // ignore
     }
-    return { ambient: true, ambientVolume: 0.7, effects: true, effectsVolume: 0.75 };
+    return { ambient: true, ambientVolume: 0.7, effects: true, effectsVolume: 0.6 };
   },
   setAudioSettings(cfg: AudioSettings) {
     localStorage.setItem(LS_AUDIO_SETTINGS, JSON.stringify({
