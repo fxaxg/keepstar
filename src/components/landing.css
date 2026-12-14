@@ -236,12 +236,67 @@
   from { opacity: 1; transform: translateY(-50%) scale(1); }
   to { opacity: 0; transform: translateY(calc(-50% - 12px)) scale(0.985); }
 }
+.review-headline {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 0.7vw, 10px);
+  width: fit-content;
+  max-width: min(92vw, 760px);
+  margin-inline: auto;
+}
+.review-headline .hero-star {
+  font-size: clamp(32px, 3.6vw, 56px);
+  margin: -0.06em 0 0 0.04em;
+  flex-shrink: 0;
+}
+.review-glints {
+  width: clamp(22px, 2.2vw, 34px);
+  height: auto;
+  flex-shrink: 0;
+  margin-top: -0.35em;
+  fill: #ffe299;
+  filter: drop-shadow(0 0 8px rgba(255, 214, 128, 0.55));
+  animation: sync-twinkle 3.4s ease-in-out infinite;
+}
 .reviewing h1 {
-  font: 600 clamp(30px, 3.15vw, 58px)/1.28 var(--display);
+  font: 600 clamp(30px, 3.45vw, 58px)/1.24 var(--display);
   letter-spacing: .04em;
   text-wrap: balance;
-  max-width: 59vw;
-  margin-inline: auto;
+  background: linear-gradient(180deg, #ffffff 18%, #fff4d8 70%, #ffd894 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 18px rgba(10, 16, 42, 0.52));
+}
+.review-num {
+  position: relative;
+  display: inline-block;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 1.14em;
+  padding: 0 0.06em;
+  background: linear-gradient(180deg, #fffbe0 8%, #ffdf78 52%, #ffb64c 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 14px rgba(255, 198, 92, 0.36));
+}
+.review-num svg {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  bottom: -0.06em;
+  width: 108%;
+  height: 0.2em;
+  fill: #ffd06d;
+  filter: drop-shadow(0 2px 6px rgba(255, 190, 82, 0.45));
+}
+.review-inline-num {
+  font-weight: 600;
+  color: #ffe39c;
+  font-variant-numeric: tabular-nums;
 }
 .hero-copy p {
   margin: clamp(16px, 2.5vh, 28px) auto clamp(28px, 4.6vh, 52px);
@@ -275,26 +330,34 @@
 }
 .action:hover { background-color: #ffffff23; transform: translateY(-3px); filter: brightness(1.06); }
 .total-progress {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  gap: 12px;
-  color: #ffe6ab;
-  font-size: 14px;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(16, 26, 54, 0.52);
+  border: 1px solid rgba(255, 224, 150, 0.24);
+  box-shadow: 0 4px 20px rgba(6, 12, 32, 0.24);
+  backdrop-filter: blur(10px);
+  color: #ffe8b2;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   margin-bottom: 18px;
   white-space: nowrap;
 }
 .total-progress progress {
   appearance: none;
-  width: min(32vw, 178px);
+  width: min(30vw, 156px);
   height: 5px;
   border: none;
   border-radius: 9px;
   overflow: hidden;
-  background: #ffffff34;
+  background: rgba(255, 255, 255, 0.2);
 }
 .total-progress progress::-webkit-progress-bar { background: transparent; }
-.total-progress progress::-webkit-progress-value { background: #ffde95; transition: width .34s; }
-.total-progress progress::-moz-progress-bar { background: #ffde95; }
+.total-progress progress::-webkit-progress-value { background: linear-gradient(90deg, #ffedbd, #ffcf72); transition: width .34s; }
+.total-progress progress::-moz-progress-bar { background: linear-gradient(90deg, #ffedbd, #ffcf72); }
 .reviewing p { font-size: clamp(14px, 1.12vw, 18px); margin: 14px auto 26px; }
 .syncing-stage h1 {
   animation: sync-glow 2.8s ease-in-out infinite;

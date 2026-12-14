@@ -8,6 +8,7 @@ import { groupWeeklyConstellations } from "../lib/sky";
 import type { ConstellationMode, RepoRecord, SkyFilter } from "../types";
 import type { Play } from "./Ambience";
 import { GithubIcon } from "./Brand";
+import { HeroStar } from "./HeroStar";
 import { Landing } from "./Landing";
 import { Sky } from "./Sky";
 import { StarGlyph } from "./StarGlyph";
@@ -289,6 +290,24 @@ export function Review(props: ReviewProps) {
     </div>
   );
 
+  const renderHighlightNumbers = (text: string, withUnderline = false) =>
+    text.split(/(\d+)/).map((part, idx) =>
+      /^\d+$/.test(part) ? (
+        withUnderline ? (
+          <em key={idx} className="review-num">
+            {part}
+            <svg viewBox="0 0 120 10" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M1 8C20 1 83 -3 118 5Q121 7 118 8C77 4 35 5 2 10Z" />
+            </svg>
+          </em>
+        ) : (
+          <strong key={idx} className="review-inline-num">{part}</strong>
+        )
+      ) : (
+        part
+      )
+    );
+
   return (
     <>
       <Sky
@@ -310,10 +329,22 @@ export function Review(props: ReviewProps) {
           {progress}
           {done ? (
             <>
-              <h1>{t(count ? "sky.allDone" : "sky.empty")}</h1>
-              <p>{count ? t(guest ? "landing.demoInfo" : "sky.summary", {
+              <div className="review-headline">
+                <svg className="review-glints" viewBox="0 0 46 56" aria-hidden="true">
+                  <path d="M26 2Q28 16 40 18Q28 20 26 34Q24 20 12 18Q24 16 26 2Z" />
+                  <circle cx="12" cy="44" r="2.6" />
+                </svg>
+                <h1>{t(count ? "sky.allDone" : "sky.empty")}</h1>
+                {count > 0 && (
+                  <HeroStar
+                    label={t(guest ? "landing.again" : "state.restartBtn")}
+                    onPick={props.onRestart}
+                  />
+                )}
+              </div>
+              <p>{count ? renderHighlightNumbers(t(guest ? "landing.demoInfo" : "sky.summary", {
                 kept, left: farewellCount,
-              }) : t("sky.emptyHint")}</p>
+              })) : t("sky.emptyHint")}</p>
               <div className="hero-actions">
                 {last && undoButton}
                 {guest ? <button className="action" onClick={onLogin}><GithubIcon size={17} />{t("landing.login")}</button>
@@ -325,8 +356,15 @@ export function Review(props: ReviewProps) {
             </>
           ) : (
             <>
-              <h1>{t("sky.welcome", { count })}</h1>
-              <p>{t("sky.hint", { count, remaining: pending.length })}</p>
+              <div className="review-headline">
+                <svg className="review-glints" viewBox="0 0 46 56" aria-hidden="true">
+                  <path d="M26 2Q28 16 40 18Q28 20 26 34Q24 20 12 18Q24 16 26 2Z" />
+                  <circle cx="12" cy="44" r="2.6" />
+                </svg>
+                <h1>{renderHighlightNumbers(t("sky.welcome", { count }), true)}</h1>
+                <HeroStar label={t("sky.pick")} onPick={pickRandom} />
+              </div>
+              <p>{renderHighlightNumbers(t("sky.hint", { count, remaining: pending.length }))}</p>
               <div className="hero-actions">
                 {last && undoButton}
                 <button className="action warm" onClick={pickRandom}>
