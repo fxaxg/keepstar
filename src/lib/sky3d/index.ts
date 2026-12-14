@@ -297,7 +297,11 @@ export class Sky3DEngine {
       if (allowed) {
         if (v.index === selIdx || !allowed.includes(v.index) ||
             v.repo.decision === "unstarred" || v.repo.decision === "farewell") continue;
-      } else if (v.repo.decision || !matchesStarFilter(v, this.data.filter)) continue;
+      } else if (
+        v.repo.decision === "unstarred" ||
+        v.repo.decision === "farewell" ||
+        !matchesStarFilter(v, this.data.filter)
+      ) continue;
 
       if (this.raycaster.ray.distanceSqToPoint(v.body.position) <= (v.body.scale.x * 1.2) ** 2) {
         this.hitMesh.matrixWorld.copy(v.body.matrix);
@@ -345,9 +349,17 @@ export class Sky3DEngine {
     let hoveredStar: HudSnapshot["hoveredStar"] = null;
     if (!this.data.selectedId && this.hoveredIndex != null) {
       const v = visuals[this.hoveredIndex];
-      if (v && v.body.visible && !v.repo.decision) {
+      if (v && v.body.visible && v.repo.decision !== "unstarred" && v.repo.decision !== "farewell") {
         const p = project(v.body.position);
-        if (p.visible) hoveredStar = { id: v.repo.nameWithOwner, status: v.status, x: p.x, y: p.y };
+        if (p.visible) {
+          hoveredStar = {
+            id: v.repo.nameWithOwner,
+            status: v.status,
+            kept: v.repo.decision === "keep",
+            x: p.x,
+            y: p.y,
+          };
+        }
       }
     }
 

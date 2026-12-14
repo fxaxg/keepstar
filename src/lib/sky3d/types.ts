@@ -21,7 +21,7 @@ export interface ProjectedCompanion {
 }
 
 export interface HudSnapshot {
-  hoveredStar: { id: string; status: string; x: number; y: number } | null;
+  hoveredStar: { id: string; status: string; kept: boolean; x: number; y: number } | null;
   companions: ProjectedCompanion[];
   caption: { text: string; x: number; y: number } | null;
   gaze: number;

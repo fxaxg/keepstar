@@ -373,6 +373,7 @@ export function Sky({
           }}
         >
           {hud.hoveredStar.id} · {t("sky." + hud.hoveredStar.status)}
+          {hud.hoveredStar.kept && <span className="star-label-kept"> · {t("sky.keptTag")}</span>}
         </span>
       )}
       <Moon gaze={hud.gaze} parallax={hud.moonParallax} onPet={onPet} />

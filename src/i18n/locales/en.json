@@ -116,7 +116,7 @@
     "emptyLine1": "No repos queued for farewell yet.",
     "emptyLine2": "Swipe left or click Farewell — they stay safely here until you confirm.",
     "itemNote": "Starred for {duration} · {lang}",
-    "restore": "Keep",
+    "restore": "Restore",
     "commitBtn": "Confirm Unstar ({count})",
     "committing": "Unstarring on GitHub…",
     "tip": "Unstarring cannot restore the original starred timestamp once confirmed."
@@ -140,7 +140,7 @@
     "synced": "Synced {total} stars ({archived} archived)",
     "syncFailed": "Sync failed: {error}",
     "undone": "Undid {repo}",
-    "restored": "Kept {repo}",
+    "restored": "Restored {repo} to your sky",
     "unstarSuccess": "Unstarred {count} repo(s) on GitHub",
     "unstarPartial": "Unstarred {ok}, failed {fail}",
     "cycleRestarted": "Started a fresh review cycle",
@@ -223,7 +223,8 @@
     "zoomOut": "Zoom out",
     "zoomReset": "Reset view",
     "ownStar": "Created by you",
-    "prStar": "PR contributed"
+    "prStar": "PR contributed",
+    "keptTag": "Kept"
   },
   "search": {
     "title": "Search your stars",

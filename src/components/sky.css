@@ -306,6 +306,10 @@
   max-width: 280px;
   overflow-wrap: anywhere;
 }
+.star-label-kept {
+  color: #7de8b2;
+  font-weight: 500;
+}
 .focus-burst {
   width: 64px;
   height: 64px;

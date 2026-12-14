@@ -528,7 +528,7 @@ export default function App() {
         </Dialog>}
         {panel === "drawer" && <FarewellDrawer open items={farewellList} committing={committing}
           onClose={closePanel} onRestore={async id => {
-            if (await decide(id, "keep")) {
+            if (await decide(id, null)) {
               play("undo");
               showToast(t("toast.restored", { repo: id }));
             }

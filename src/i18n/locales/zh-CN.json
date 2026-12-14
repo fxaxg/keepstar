@@ -140,7 +140,7 @@
     "synced": "已同步 {total} 个 Star（{archived} 个已归档）",
     "syncFailed": "同步失败: {error}",
     "undone": "已撤回 {repo}",
-    "restored": "已保留 {repo}",
+    "restored": "已将 {repo} 放回星空",
     "unstarSuccess": "已成功取消 {count} 个仓库的 Star",
     "unstarPartial": "成功 {ok} 个，失败 {fail} 个",
     "cycleRestarted": "可以再次回顾留存的星星了",
@@ -223,7 +223,8 @@
     "zoomOut": "缩小星空",
     "zoomReset": "还原视角",
     "ownStar": "我创建的",
-    "prStar": "提过 PR"
+    "prStar": "提过 PR",
+    "keptTag": "已留存"
   },
   "search": {
     "title": "搜索星空里的仓库",
