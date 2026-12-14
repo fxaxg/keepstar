@@ -54,7 +54,6 @@ export function Review(props: ReviewProps) {
     media.addEventListener("change", changed);
     return () => media.removeEventListener("change", changed);
   }, []);
-  const [order] = useState(() => guest ? repos.map(r => r.nameWithOwner) : reviewOrder(repos));
   const [selectedId, setSelectedId] = useState<string>();
   const [skyFilter, setSkyFilter] = useState<SkyFilter>(null);
   const [hoveredCompanionId, setHoveredCompanionId] = useState<string>();
@@ -66,6 +65,21 @@ export function Review(props: ReviewProps) {
   const writing = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(repos.map(r => [r.nameWithOwner, r])), [repos]);
+  const orderStateRef = useRef<{ guest: boolean; ids: string[] }>({ guest, ids: [] });
+  const order = useMemo(() => {
+    if (guest) {
+      const ids = repos.map(r => r.nameWithOwner);
+      orderStateRef.current = { guest: true, ids };
+      return ids;
+    }
+    const prev = orderStateRef.current.guest ? [] : orderStateRef.current.ids;
+    const keptIds = prev.filter(id => byId.has(id));
+    const seen = new Set(keptIds);
+    const additions = repos.filter(r => r.decision === null && !seen.has(r.nameWithOwner));
+    const nextIds = additions.length ? [...keptIds, ...reviewOrder(additions)] : keptIds;
+    orderStateRef.current = { guest: false, ids: nextIds };
+    return nextIds;
+  }, [repos, guest, byId]);
   const clusterSiblings = useMemo(() => {
     const groups = groupWeeklyConstellations(repos.map(r => r.starredAt));
     const map = new Map<string, string[]>();
@@ -122,6 +136,7 @@ export function Review(props: ReviewProps) {
     [selected, repos, login, locale]);
   const done = pending.length === 0;
   const kept = repos.filter(r => r.decision === "keep").length;
+  const farewellCount = repos.filter(r => r.decision === "farewell").length;
   const last = history.filter(id => byId.get(id)?.decision !== "unstarred").at(-1);
   const count = repos.filter(r => r.decision !== "unstarred").length;
   const reviewed = count - pending.length;
@@ -296,7 +311,7 @@ export function Review(props: ReviewProps) {
             <>
               <h1>{t(count ? "sky.allDone" : "sky.empty")}</h1>
               <p>{count ? t(guest ? "landing.demoInfo" : "sky.summary", {
-                kept, left: count - kept,
+                kept, left: farewellCount,
               }) : t("sky.emptyHint")}</p>
               <div className="hero-actions">
                 {last && undoButton}
