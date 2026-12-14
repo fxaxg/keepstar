@@ -25,6 +25,7 @@
   <img src="https://img.shields.io/badge/Three.js-162244?style=flat-square&logo=threedotjs&logoColor=ffdf8e" alt="Three.js" />
   <img src="https://img.shields.io/badge/Vercel_AI_SDK-162244?style=flat-square&logo=vercel&logoColor=ffdf8e" alt="Vercel AI SDK" />
   <img src="https://img.shields.io/badge/Local--First-162244?style=flat-square&logo=googlechrome&logoColor=7de8b2" alt="Local-First" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-162244?style=flat-square&labelColor=162244&color=243566" alt="MIT License" /></a>
 </p>
 
 </div>
