@@ -5,6 +5,7 @@ import {
   AI_PRESETS,
   fetchAvailableModels,
   getAiPreset,
+  isCorsOrNetworkError,
   isLocalBaseUrl,
   matchAiPresetId,
   normalizeBaseUrl,
@@ -123,7 +124,7 @@ export function AiConfigForm({
       } catch (err) {
         if (controller.signal.aborted) return;
         setFetchedModels(null);
-        setFetchError(err instanceof Error ? err.message : String(err));
+        setFetchError(isCorsOrNetworkError(err) ? "CORS" : (err instanceof Error ? err.message : String(err)));
       } finally {
         if (!controller.signal.aborted) {
           setFetchingModels(false);
@@ -459,7 +460,9 @@ export function AiConfigForm({
           </span>
         )}
         {fetchError && !fetchingModels && (
-          <span className="field-hint">{t("auth.modelsFetchFallback")}</span>
+          <span className="field-hint">
+            {fetchError === "CORS" ? t("auth.modelsFetchCors") : t("auth.modelsFetchFallback")}
+          </span>
         )}
       </div>
 

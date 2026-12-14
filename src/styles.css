@@ -1083,7 +1083,15 @@ html:has(dialog[open]) { overflow: hidden; }
   background: rgba(255, 255, 255, 0.08);
 }
 
+.mode-segmented.two-cols {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .mode-segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 5px 4px;
   border-radius: 7px;
   font-size: 11.5px;

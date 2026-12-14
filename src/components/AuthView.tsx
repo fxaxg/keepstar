@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useI18n } from "../i18n";
 import {
   getAiPreset,
+  isCorsOrNetworkError,
   isLocalBaseUrl,
   matchAiPresetId,
   normalizeBaseUrl,
@@ -93,7 +94,9 @@ export function AuthView(props: AuthViewProps) {
       if (props.step === 2) props.onFinishOnboarding();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      setError(msg === "TIMEOUT" ? t("auth.errAiTimeout") : t("auth.errAiConnect", { reason: msg }));
+      if (msg === "TIMEOUT") setError(t("auth.errAiTimeout"));
+      else if (isCorsOrNetworkError(e)) setError(t("auth.errAiCors"));
+      else setError(t("auth.errAiConnect", { reason: msg }));
     } finally {
       setTestingAi(false);
     }

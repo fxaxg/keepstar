@@ -148,7 +148,7 @@ export async function fetchAvailableModels(
   try {
     let response: Response;
     if (provider === "anthropic") {
-      response = await proxyFallbackFetch(`${baseURL}/models`, {
+      response = await fetch(`${baseURL}/models`, {
         method: "GET",
         headers: {
           "x-api-key": apiKey,
@@ -158,15 +158,17 @@ export async function fetchAvailableModels(
         signal: controller.signal,
       });
     } else if (provider === "google") {
-      const endpoint = `${baseURL}/models?key=${encodeURIComponent(apiKey)}`;
-      response = await proxyFallbackFetch(endpoint, {
+      const headers: Record<string, string> = {};
+      if (apiKey) headers["x-goog-api-key"] = apiKey;
+      response = await fetch(`${baseURL}/models`, {
         method: "GET",
+        headers,
         signal: controller.signal,
       });
     } else {
       const headers: Record<string, string> = {};
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-      response = await proxyFallbackFetch(`${baseURL}/models`, {
+      response = await fetch(`${baseURL}/models`, {
         method: "GET",
         headers,
         signal: controller.signal,
@@ -253,37 +255,19 @@ function cleanQuotes(text: string): string {
   return text.trim().replace(/^["「]|["」]$/g, "");
 }
 
-function serializeHeaders(initHeaders?: HeadersInit): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!initHeaders) return out;
-  new Headers(initHeaders).forEach((value, key) => {
-    out[key] = value;
-  });
-  return out;
-}
-
-const proxyFallbackFetch: typeof fetch = async (input, init) => {
-  try {
-    return await fetch(input, init);
-  } catch (err) {
-    if (init?.signal?.aborted) throw err;
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const method = init?.method || (input instanceof Request ? input.method : "POST");
-    const headers = serializeHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const body =
-      method === "GET" || method === "HEAD"
-        ? undefined
-        : typeof init?.body === "string"
-          ? init.body
-          : undefined;
-    return fetch("/api/ai/proxy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, method, headers, body }),
-      signal: init?.signal,
-    });
+export function isCorsOrNetworkError(err: unknown): boolean {
+  if (!err) return false;
+  if (err instanceof TypeError) return true;
+  if (err instanceof Error) {
+    if (err.message === "CORS_OR_NETWORK") return true;
+    if (/failed to fetch|load failed|networkerror|cors|network request failed/i.test(err.message)) {
+      return true;
+    }
+    const cause = (err as { cause?: unknown }).cause;
+    if (cause && cause !== err) return isCorsOrNetworkError(cause);
   }
-};
+  return false;
+}
 
 async function resolveModel(cfg: AiConfig): Promise<LanguageModel> {
   const provider = cfg.provider ?? "openai-compatible";
@@ -297,7 +281,6 @@ async function resolveModel(cfg: AiConfig): Promise<LanguageModel> {
       baseURL: baseURL || undefined,
       apiKey,
       headers: { "anthropic-dangerous-direct-browser-access": "true" },
-      fetch: proxyFallbackFetch,
     })(modelId);
   }
 
@@ -306,7 +289,6 @@ async function resolveModel(cfg: AiConfig): Promise<LanguageModel> {
     return createGoogle({
       baseURL: baseURL || undefined,
       apiKey,
-      fetch: proxyFallbackFetch,
     })(modelId);
   }
 
@@ -315,7 +297,6 @@ async function resolveModel(cfg: AiConfig): Promise<LanguageModel> {
     name: "custom",
     baseURL,
     apiKey: apiKey || "local",
-    fetch: proxyFallbackFetch,
   }).chatModel(modelId);
 }
 

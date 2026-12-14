@@ -366,12 +366,10 @@ export default function App() {
             <button className="tool" onClick={onSettings} disabled={syncing}
               aria-label={t("topbar.settingsTitle")} title={t("topbar.settingsTitle")}><Settings /></button>
           </>}
-          {!token && (demo ?
+          {!token && demo && (
             <button className="list-btn demo-login" onClick={onLogin} aria-label={t("landing.login")}>
               <GithubIcon size={18} /><span>{t("landing.login")}</span>
-            </button> :
-            <a className="tool" href="https://github.com/fxaxg/keepstar" target="_blank" rel="noopener noreferrer"
-              aria-label={t("landing.repo")} title={t("landing.repo")}><GithubIcon /></a>
+            </button>
           )}
           <button className="tool" onClick={() => setPanel("guide")} aria-label={t("landing.guide")} title={t("landing.guide")}><CircleHelp /></button>
           <button className="tool" onClick={cycleLocale} aria-label={t("topbar.langTitle")} title={t("topbar.langTitle")}><Languages /></button>
@@ -421,6 +419,31 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+                <div className="dust-popover-section">
+                  <div className="dust-popover-head">
+                    <span>{t("topbar.themeLabel")}</span>
+                  </div>
+                  <div className="mode-segmented two-cols" role="radiogroup" aria-label={t("topbar.themeLabel")}>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={theme === "dark"}
+                      className={theme === "dark" ? "active" : undefined}
+                      onClick={() => setTheme("dark")}
+                    >
+                      <Moon size={13} />{t("topbar.themeDark")}
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={theme === "light"}
+                      className={theme === "light" ? "active" : undefined}
+                      onClick={() => setTheme("light")}
+                    >
+                      <Sun size={13} />{t("topbar.themeLight")}
+                    </button>
+                  </div>
+                </div>
                 <label className="auto-next">
                   {t("sky.auto")}
                   <input type="checkbox" checked={autoAdvance} onChange={e => {
@@ -431,8 +454,8 @@ export default function App() {
               </div>
             )}
           </div>
-          <button className="tool" onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-            aria-label={t("topbar.themeTitle")} title={t("topbar.themeTitle")}>{theme === "light" ? <Moon /> : <Sun />}</button>
+          <a className="tool" href="https://github.com/fxaxg/keepstar" target="_blank" rel="noopener noreferrer"
+            aria-label={t("landing.repo")} title={t("landing.repo")}><GithubIcon /></a>
           {soundButton}
         </nav>
       </header>

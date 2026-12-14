@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, GalleryHorizontalEnd, Heart, Play, Sparkles } from "lucide-react";
+import { BookOpen, ChevronDown, ExternalLink, GalleryHorizontalEnd, Heart, Play, Sparkles } from "lucide-react";
 import { useI18n } from "../i18n";
 import { GithubIcon } from "./Brand";
 import { Dialog } from "./Dialog";
@@ -101,12 +101,22 @@ export function Guide({ onClose }: { onClose: () => void }) {
           <p className="guide-atlas-note">{t("landing.starAtlasSizeNote")}</p>
         </div>
         <h3>{t("landing.faq")}</h3>
-        {[1, 2, 3, 4].map(i => (
+        {[2, 3, 4].map(i => (
           <details key={i}>
             <summary>{t("landing.q" + i)}<ChevronDown size={16} /></summary>
             <p className="center-sub">{t("landing.a" + i)}</p>
           </details>
         ))}
+        <a
+          className="guide-repo-link"
+          href="https://github.com/fxaxg/keepstar"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <GithubIcon size={16} />
+          <span>{t("landing.repo")}</span>
+          <ExternalLink size={14} className="guide-repo-arrow" />
+        </a>
       </section>
     </Dialog>
   );
