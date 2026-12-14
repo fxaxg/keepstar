@@ -198,6 +198,7 @@ export function Review(props: ReviewProps) {
 
   function close() {
     if (writing.current) return;
+    if (selectedId) play("close");
     setDirection(0);
     setSwitchingStar(false);
     setHoveredCompanionId(undefined);

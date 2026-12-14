@@ -5,17 +5,27 @@ import { Volume2, VolumeX } from "lucide-react";
 import { useI18n } from "../i18n";
 import { storage } from "../lib/db";
 
-const tunes = {
-  pick: ["C5", "D5", "E5", "G5", "A5", "C6"],
-  keep: ["C5", "E5", "G5"],
-  farewell: ["A4", "E4"],
-  undo: ["G4", "C5"],
-  done: ["G4", "C5", "E5", "G5"],
-  pet: ["A4", "E5"],
-  expand: ["G4", "C5"],
-} as const;
+export type SoundEvent =
+  | "pick"
+  | "keep"
+  | "farewell"
+  | "undo"
+  | "done"
+  | "pet"
+  | "expand"
+  | "close"
+  | "sync";
 
-export type Play = (event: keyof typeof tunes, slot?: number) => void;
+export type Play = (event: SoundEvent, slot?: number) => void;
+
+const PICK_SCALE = [
+  { root: "C5", halo: "G5" },
+  { root: "D5", halo: "A5" },
+  { root: "E5", halo: "B5" },
+  { root: "G5", halo: "D6" },
+  { root: "A5", halo: "E6" },
+  { root: "C6", halo: "G6" },
+] as const;
 
 const TAP_NOTES = ["D5", "E5", "G5"];
 const KEY_NOTES = ["C5", "D5", "E5", "G5"];
@@ -110,25 +120,99 @@ export function useSound() {
     };
   }, [menuOpen]);
 
-  const triggerSfx = useCallback((note: string | number, delay = 0, duration = 0.16, velocity = 0.32) => {
+  const getEffects = useCallback(() => {
     const cur = settingsRef.current;
-    if (!cur.effects || !cur.effectsVolume || document.hidden) return;
+    if (!cur.effects || !cur.effectsVolume || document.hidden) return null;
     const ctx = unlock();
-    if (!ctx) return;
+    if (!ctx) return null;
     if (!effects.current) {
       effects.current = createEffects(ctx);
       effects.current.volume(cur.effectsVolume);
     }
-    effects.current.play(note, delay, duration, velocity);
+    return effects.current;
   }, [unlock]);
 
+  const triggerTap = useCallback((note: string | number, delay = 0, duration = 0.11, velocity = 0.22) => {
+    getEffects()?.softTap(note, { delay, duration, velocity });
+  }, [getEffects]);
+
   const play: Play = useCallback((event, slot = 0) => {
-    if (!settingsRef.current.effects || document.hidden) return;
+    const fx = getEffects();
+    if (!fx) return;
     lastExplicitSfx.current = performance.now();
-    const notes = event === "pick" ? [tunes.pick[slot % tunes.pick.length]] : tunes[event];
-    const dur = event === "pet" ? 0.25 : 0.45;
-    notes.forEach((n, i) => triggerSfx(n, i * 0.095, dur, 0.45));
-  }, [triggerSfx]);
+
+    switch (event) {
+      case "pick": {
+        const idx = ((slot % PICK_SCALE.length) + PICK_SCALE.length) % PICK_SCALE.length;
+        const { root, halo } = PICK_SCALE[idx];
+        const pan = ((idx % 5) - 2) * 0.14;
+        // Stellarium 风格空灵星钟：主星体 + 延迟微弱高五度星辉
+        fx.chime(root, { delay: 0, duration: 1.85, velocity: 0.48, pan });
+        fx.chime(halo, { delay: 0.08, duration: 1.65, velocity: 0.18, pan: -pan * 0.6 });
+        break;
+      }
+      case "keep": {
+        // 温暖上行的星光琶音，轻轻珍藏回星空
+        fx.pluck("C5", { delay: 0, duration: 0.9, velocity: 0.36, pan: -0.18 });
+        fx.pluck("E5", { delay: 0.075, duration: 1.0, velocity: 0.4, pan: 0 });
+        fx.chime("G5", { delay: 0.15, duration: 1.55, velocity: 0.44, pan: 0.18 });
+        fx.chime("B5", { delay: 0.23, duration: 1.4, velocity: 0.16, pan: 0.28 });
+        break;
+      }
+      case "farewell": {
+        // 克制释怀的缓降星尘，不刺耳、留有余韵
+        fx.pluck("E5", { delay: 0, duration: 0.95, velocity: 0.34, pan: 0.14 });
+        fx.chime("B4", { delay: 0.11, duration: 1.55, velocity: 0.36, pan: -0.12 });
+        fx.chime("G4", { delay: 0.24, duration: 1.75, velocity: 0.24, pan: -0.22 });
+        break;
+      }
+      case "expand": {
+        // 轻盈翻开记忆的空气感双音
+        fx.pluck("G4", { delay: 0, duration: 0.75, velocity: 0.3, pan: -0.1 });
+        fx.chime("D5", { delay: 0.065, duration: 1.25, velocity: 0.34, pan: 0.12 });
+        break;
+      }
+      case "close": {
+        // 退回全景星海的柔缓回落
+        fx.pluck("E5", { delay: 0, duration: 0.7, velocity: 0.24, pan: 0.08 });
+        fx.chime("C5", { delay: 0.07, duration: 1.2, velocity: 0.24, pan: -0.08 });
+        break;
+      }
+      case "undo": {
+        // 清脆轻柔的回溯回弹
+        fx.pluck("D5", { delay: 0, duration: 0.55, velocity: 0.3, pan: 0.12 });
+        fx.pluck("G4", { delay: 0.065, duration: 0.65, velocity: 0.28, pan: 0 });
+        fx.chime("C5", { delay: 0.13, duration: 1.25, velocity: 0.36, pan: -0.12 });
+        break;
+      }
+      case "done": {
+        // 巡礼完成：Cmaj9 星空和弦缓缓绽放
+        const chord = ["C5", "E5", "G5", "B5", "D6"];
+        chord.forEach((n, i) => {
+          fx.chime(n, {
+            delay: i * 0.11,
+            duration: 2.2,
+            velocity: i === chord.length - 1 ? 0.34 : 0.42,
+            pan: (i - 2) * 0.15,
+          });
+        });
+        break;
+      }
+      case "sync": {
+        // 星海同步完成：轻盈的微光点亮
+        fx.chime("G5", { delay: 0, duration: 1.5, velocity: 0.3, pan: -0.16 });
+        fx.chime("C6", { delay: 0.09, duration: 1.7, velocity: 0.32, pan: 0.16 });
+        fx.chime("E6", { delay: 0.18, duration: 1.8, velocity: 0.2, pan: 0 });
+        break;
+      }
+      case "pet": {
+        // 摸摸小猫：温暖俏皮的微滑音回应
+        fx.purr("A4", "E5", 0, 0.38);
+        fx.chime("A5", { delay: 0.12, duration: 0.9, velocity: 0.22 });
+        break;
+      }
+    }
+  }, [getEffects]);
 
   // Global gentle acoustic feedback for every UI interaction and key press.
   useEffect(() => {
@@ -145,7 +229,7 @@ export function useSound() {
       queueMicrotask(() => {
         if (!canFire() || performance.now() - lastExplicitSfx.current < 40) return;
         const note = TAP_NOTES[tapStep.current++ % TAP_NOTES.length];
-        triggerSfx(note, 0, 0.12, 0.26);
+        triggerTap(note, 0, 0.11, 0.22);
       });
     };
 
@@ -156,11 +240,11 @@ export function useSound() {
       if (input.type === "checkbox" || input.type === "radio") {
         lastExplicitSfx.current = performance.now();
         if (input.checked) {
-          triggerSfx("C5", 0, 0.1, 0.24);
-          triggerSfx("E5", 0.055, 0.16, 0.28);
+          triggerTap("C5", 0, 0.09, 0.2);
+          triggerTap("E5", 0.055, 0.14, 0.24);
         } else {
-          triggerSfx("D5", 0, 0.1, 0.22);
-          triggerSfx("A4", 0.055, 0.14, 0.22);
+          triggerTap("D5", 0, 0.09, 0.18);
+          triggerTap("A4", 0.055, 0.13, 0.18);
         }
       }
     };
@@ -176,7 +260,7 @@ export function useSound() {
       const max = Number(input.max || 1);
       const ratio = max > min ? (Number(input.value) - min) / (max - min) : 0.5;
       const hz = 392 + Math.max(0, Math.min(1, ratio)) * 440;
-      triggerSfx(hz, 0, 0.07, 0.18);
+      triggerTap(hz, 0, 0.065, 0.16);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -192,7 +276,7 @@ export function useSound() {
           : e.key === "Enter"
             ? "G5"
             : KEY_NOTES[tapStep.current++ % KEY_NOTES.length];
-        triggerSfx(note, 0, 0.08, 0.18);
+        triggerTap(note, 0, 0.075, 0.15);
       });
     };
 
@@ -206,7 +290,7 @@ export function useSound() {
       document.removeEventListener("input", onInput);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [triggerSfx]);
+  }, [triggerTap]);
 
   const anySoundOn =
     (settings.ambient && settings.ambientVolume > 0) ||

@@ -176,6 +176,7 @@ export default function App() {
       setLogin(user);
       await storage.syncRepos(incoming);
       await reload();
+      play("sync");
       showToast(t("toast.synced", { total: incoming.length, archived: incoming.filter(r => r.isArchived).length }));
     } catch (error) {
       setSyncFailed(true);
@@ -527,7 +528,10 @@ export default function App() {
         </Dialog>}
         {panel === "drawer" && <FarewellDrawer open items={farewellList} committing={committing}
           onClose={closePanel} onRestore={async id => {
-            if (await decide(id, "keep")) showToast(t("toast.restored", { repo: id }));
+            if (await decide(id, "keep")) {
+              play("undo");
+              showToast(t("toast.restored", { repo: id }));
+            }
           }} onCommitAll={commitFarewell} />}
         {panel === "settings" && <SettingsModal open login={login} onClose={closePanel}
           onSaved={() => { refreshAi(); showToast(t("toast.aiSaved")); }}
