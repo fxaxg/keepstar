@@ -134,60 +134,52 @@ export class SkyCameraRig {
       const selPoint = data.points[selIdx!];
       const cluster = selPoint ? data.clusters[selPoint.clusterId] : undefined;
 
-      const center = selVis.basePos.clone();
-      let maxRadius = 70;
-      let rightExtent = 0;
+      const members: StarVisual[] = [selVis];
       if (cluster && cluster.memberIndices.length > 1) {
-        const cAvg = new THREE.Vector3();
-        let count = 0;
         for (const m of cluster.memberIndices) {
+          if (m === selIdx) continue;
           const mv = visuals[m];
           if (mv && mv.repo.decision !== "unstarred" && mv.repo.decision !== "farewell") {
-            cAvg.add(mv.basePos);
-            count++;
-          }
-        }
-        if (count > 0) {
-          cAvg.divideScalar(count);
-          if (isDesktopSplit) center.lerp(cAvg, 0.32);
-          for (const m of cluster.memberIndices) {
-            const mv = visuals[m];
-            if (mv && mv.repo.decision !== "unstarred" && mv.repo.decision !== "farewell") {
-              maxRadius = Math.max(maxRadius, center.distanceTo(mv.basePos));
-              rightExtent = Math.max(rightExtent, mv.basePos.x - center.x + mv.baseScale * COMPANION_SCALE);
-            }
+            members.push(mv);
           }
         }
       }
 
-      let offsetX = 0;
-      let targetY = this.height * 0.42;
-      let radiusLimit = 110;
-      let baseFocusDist = Math.min(540, maxRadius * 2.45 + 155);
+      const lookTarget = new THREE.Vector3();
+      let dist = 300;
+
       if (isDesktopSplit) {
-        // 卡片和星星共用视口中线。较宽的星座稍微拉远镜头，为右侧伴星留出空间。
-        const preferred = THREE.MathUtils.clamp(this.width * 0.13, 170, 220);
-        const groupDist = rightExtent * this.baseCamZ / (preferred + 70);
-        baseFocusDist = Math.max(baseFocusDist, Math.min(groupDist, baseFocusDist * 1.3));
-        const groupWidth = rightExtent * this.baseCamZ / baseFocusDist;
-        offsetX = Math.max(preferred, Math.min(groupWidth + 32, this.width * 0.28));
+        const framing = this.computeDesktopFraming(selVis, members);
+        dist = framing.dist / this.focusScale;
+        const unitsPerPixel = dist / this.baseCamZ;
+        lookTarget.set(
+          framing.anchor.x - (framing.screenX - this.width * 0.5) * unitsPerPixel,
+          framing.anchor.y + (framing.screenY - this.height * 0.5) * unitsPerPixel,
+          framing.anchor.z
+        );
       } else {
         // 窄屏把星星放在卡片上方，矮屏则借用返回按钮与进度之间的空位。
+        const center = selVis.basePos;
+        let maxRadius = 70;
+        for (const mv of members) {
+          maxRadius = Math.max(maxRadius, center.distanceTo(mv.basePos));
+        }
         const compact = this.height < 800;
         const shortPhone = this.width <= 720 && this.height <= 740;
-        if (compact && this.width <= 560) offsetX = this.width * 0.1;
-        targetY = shortPhone ? 74 : compact ? 84 : 100;
-        radiusLimit = shortPhone ? 16 : compact ? 22 : 36;
+        const offsetX = compact && this.width <= 560 ? this.width * 0.1 : 0;
+        const targetY = shortPhone ? 74 : compact ? 84 : 100;
+        const radiusLimit = shortPhone ? 16 : compact ? 22 : 36;
+        const baseFocusDist = Math.min(540, maxRadius * 2.45 + 155);
+        const minDist = selVis.baseScale * SELECTED_STAR_SCALE * this.baseCamZ / radiusLimit;
+        dist = Math.max(baseFocusDist, minDist) / this.focusScale;
+        const unitsPerPixel = dist / this.baseCamZ;
+        lookTarget.set(
+          center.x + offsetX * unitsPerPixel,
+          center.y + (targetY - this.height * 0.5) * unitsPerPixel,
+          center.z
+        );
       }
-      const minDist = selVis.baseScale * SELECTED_STAR_SCALE * this.baseCamZ / radiusLimit;
-      const dist = Math.max(baseFocusDist, minDist) / this.focusScale;
-      const unitsPerPixel = dist / this.baseCamZ;
 
-      const lookTarget = new THREE.Vector3(
-        center.x + offsetX * unitsPerPixel,
-        center.y + (targetY - this.height * 0.5) * unitsPerPixel,
-        center.z
-      );
       const offset = new THREE.Vector3(
         Math.sin(this.focusOrbitYaw) * Math.cos(this.focusOrbitPitch) * dist,
         Math.sin(this.focusOrbitPitch) * dist,
@@ -215,5 +207,109 @@ export class SkyCameraRig {
     this.curLookAt.lerp(this.desiredLookAt, smooth);
     this.camera.position.copy(this.curPos);
     this.camera.lookAt(this.curLookAt);
+  }
+
+  private computeDesktopFraming(selVis: StarVisual, members: StarVisual[]) {
+    // 与 review.css 卡片左边缘及 sky.css 月亮高度对齐，划定左侧安全舞台矩形。
+    const cardWidth = Math.min(462, this.width * 0.44);
+    const cardLeft = Math.min(this.width * 0.5 + 56, this.width * 0.92 - cardWidth);
+    const safeLeft = Math.max(40, this.width * 0.04);
+    const safeRight = Math.max(safeLeft + 160, cardLeft - 36);
+    const safeTop = Math.max(76, this.height * 0.09);
+    const safeBottom = Math.max(safeTop + 160, this.height * 0.69 - 28);
+    const safeW = safeRight - safeLeft;
+    const safeH = safeBottom - safeTop;
+
+    const minSingleDist = Math.max(
+      260,
+      (selVis.baseScale * SELECTED_STAR_SCALE * this.baseCamZ) / 110
+    );
+    const maxFocusDist = Math.max(minSingleDist, this.baseCamZ * 0.82);
+
+    const visualRadius = (mv: StarVisual) =>
+      mv.baseScale * (mv === selVis ? SELECTED_STAR_SCALE : COMPANION_SCALE) * 1.25;
+
+    // Pass 1: 世界空间包围盒初估中心与焦距
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (const mv of members) {
+      const r = visualRadius(mv);
+      minX = Math.min(minX, mv.basePos.x - r);
+      maxX = Math.max(maxX, mv.basePos.x + r);
+      minY = Math.min(minY, mv.basePos.y - r);
+      maxY = Math.max(maxY, mv.basePos.y + r);
+      minZ = Math.min(minZ, mv.basePos.z);
+      maxZ = Math.max(maxZ, mv.basePos.z);
+    }
+
+    let cx = (minX + maxX) * 0.5;
+    let cy = (minY + maxY) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const estFitDist = Math.max(
+      ((maxX - minX) * this.baseCamZ) / safeW,
+      ((maxY - minY) * this.baseCamZ) / safeH
+    );
+    const estDist = THREE.MathUtils.clamp(Math.max(estFitDist, minSingleDist), minSingleDist, maxFocusDist);
+
+    // Pass 2: 按各星实际深度修正透视投影包络
+    let pMinX = Infinity;
+    let pMaxX = -Infinity;
+    let pMinY = Infinity;
+    let pMaxY = -Infinity;
+    for (const mv of members) {
+      const r = visualRadius(mv);
+      const k = estDist / Math.max(40, estDist - (mv.basePos.z - cz));
+      pMinX = Math.min(pMinX, (mv.basePos.x - cx - r) * k);
+      pMaxX = Math.max(pMaxX, (mv.basePos.x - cx + r) * k);
+      pMinY = Math.min(pMinY, (mv.basePos.y - cy - r) * k);
+      pMaxY = Math.max(pMaxY, (mv.basePos.y - cy + r) * k);
+    }
+
+    cx += (pMinX + pMaxX) * 0.5;
+    cy += (pMinY + pMaxY) * 0.5;
+    const spanW = pMaxX - pMinX;
+    const spanH = pMaxY - pMinY;
+    const fitDist = Math.max((spanW * this.baseCamZ) / safeW, (spanH * this.baseCamZ) / safeH);
+    const dist = THREE.MathUtils.clamp(Math.max(fitDist, minSingleDist), minSingleDist, maxFocusDist);
+
+    const pxPerUnit = this.baseCamZ / dist;
+    const halfWpx = spanW * 0.5 * pxPerUnit;
+    const halfHpx = spanH * 0.5 * pxPerUnit;
+
+    const idealScreenX = this.width * 0.5 - THREE.MathUtils.clamp(this.width * 0.13, 170, 220);
+    const idealScreenY = this.height * 0.42;
+
+    let screenX: number;
+    let screenY: number;
+    let anchorX = cx;
+    let anchorY = cy;
+
+    if (halfWpx * 2 <= safeW) {
+      screenX = THREE.MathUtils.clamp(idealScreenX, safeLeft + halfWpx, safeRight - halfWpx);
+    } else {
+      // 超宽星座触发拉远上限时，优先保住主星在安全区内
+      anchorX = selVis.basePos.x;
+      const selRpx = visualRadius(selVis) * pxPerUnit;
+      screenX = THREE.MathUtils.clamp(idealScreenX, safeLeft + selRpx, safeRight - selRpx);
+    }
+
+    if (halfHpx * 2 <= safeH) {
+      screenY = THREE.MathUtils.clamp(idealScreenY, safeTop + halfHpx, safeBottom - halfHpx);
+    } else {
+      anchorY = selVis.basePos.y;
+      const selRpx = visualRadius(selVis) * pxPerUnit;
+      screenY = THREE.MathUtils.clamp(idealScreenY, safeTop + selRpx, safeBottom - selRpx);
+    }
+
+    return {
+      anchor: new THREE.Vector3(anchorX, anchorY, cz),
+      dist,
+      screenX,
+      screenY,
+    };
   }
 }
