@@ -34,6 +34,7 @@ interface ReviewProps {
   streamingSummaries: Record<string, string>;
   dustBrightness: number;
   constellationMode: ConstellationMode;
+  autoAdvance: boolean;
   aiConfigured: boolean;
   searchOpen: boolean;
   onCloseSearch: () => void;
@@ -55,7 +56,9 @@ export function Review(props: ReviewProps) {
   const [skyFilter, setSkyFilter] = useState<SkyFilter>(null);
   const [hoveredCompanionId, setHoveredCompanionId] = useState<string>();
   const [history, setHistory] = useState<string[]>([]);
-  const [continuous, setContinuous] = useState(true);
+  // “连续回顾”仅在本轮内覆盖自动翻页偏好。
+  const [chainActive, setChainActive] = useState(false);
+  useEffect(() => setChainActive(false), [props.autoAdvance]);
   const [expanded, setExpanded] = useState(false);
   const [direction, setDirection] = useState(0);
   const [switchingStar, setSwitchingStar] = useState(false);
@@ -139,7 +142,7 @@ export function Review(props: ReviewProps) {
     if (selectedId) stage.current?.focus({ preventScroll: true });
   }, [selectedId]);
 
-  const pick = useCallback((id: string, chain?: boolean) => {
+  const pick = useCallback((id: string, chain = false) => {
     if (busy || writing.current) return;
     const target = byId.get(id);
     if (!target || target.decision === "farewell" || target.decision === "unstarred") return;
@@ -149,7 +152,7 @@ export function Review(props: ReviewProps) {
     setSwitchingStar(isHop);
     setHoveredCompanionId(undefined);
     setExpanded(false);
-    if (!isHop && chain !== undefined) setContinuous(chain);
+    if (!isHop) setChainActive(chain);
     setSelectedId(id);
     play("pick", order.indexOf(id));
     props.onRead(target);
@@ -184,7 +187,9 @@ export function Review(props: ReviewProps) {
         const r = byId.get(other);
         return r?.decision === null && matchesFilter(r, skyFilter);
       });
-      const next = continuous ? (nextInConstellation ?? activePool.find(other => other !== id)) : undefined;
+      const next = props.autoAdvance || chainActive
+        ? nextInConstellation ?? activePool.find(other => other !== id)
+        : undefined;
       setHistory(prev => [...prev, id]);
       setDirection(choice === "keep" ? 1 : -1);
       setExpanded(false);
@@ -333,7 +338,7 @@ export function Review(props: ReviewProps) {
         <div className="card-deck">
           {!home && <Suspense fallback={null}>
             <CardDeck onReady={setDeckReady} direction={direction} current={card && selected && revealed ? {
-              card, expanded, continuous, onContinuousChange: setContinuous,
+              card, expanded,
               aiLoading: props.loadingIds.has(card.id),
               aiStreamingText: props.streamingSummaries[card.id],
               hoveredCompanionId,

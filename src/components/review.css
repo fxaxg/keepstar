@@ -1,10 +1,11 @@
 .review-stage {
   position: absolute;
   z-index: 4;
-  right: clamp(28px, 12vw, 220px);
-  --stage-top: max(64px, 7dvh);
+  --card-width: min(462px, 44vw);
+  left: min(calc(50% + 56px), calc(92% - var(--card-width)));
+  --stage-top: max(64px, 42dvh - 340px);
   top: var(--stage-top);
-  width: min(462px, 44vw);
+  width: var(--card-width);
   pointer-events: none;
 }
 .review-bar, .dock, .repo-header, .repo-stats, .lang-chip, .star-chip {
@@ -256,7 +257,6 @@
 @media (max-width: 960px) {
   .review-stage {
     left: 50%;
-    right: auto;
     --stage-top: clamp(68px, 35dvh - 165px, 136px);
     width: min(462px, 92vw);
     translate: -50% 0;

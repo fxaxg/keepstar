@@ -3,6 +3,8 @@ import type { ConstellationCluster, StarPoint } from "../sky";
 import type { ConstellationMode, RepoRecord, SkyFilter } from "../../types";
 
 export const FOV_DEG = 42;
+export const SELECTED_STAR_SCALE = 1.48;
+export const COMPANION_SCALE = 1.12;
 export const DUST_COUNT = 1200;
 
 export const MIN_ZOOM = 1;

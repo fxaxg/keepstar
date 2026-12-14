@@ -8,8 +8,6 @@ import type { CardView } from "../types";
 interface MemoryCardProps {
   card: CardView;
   expanded: boolean;
-  continuous: boolean;
-  onContinuousChange: (enabled: boolean) => void;
   aiSetup?: { label: string; onClick: () => void };
   aiLoading: boolean;
   aiStreamingText?: string;
@@ -68,8 +66,6 @@ export default function CardDeck({ direction, current, onReady }: CardDeckProps)
 function MemoryCard({
   card,
   expanded,
-  continuous,
-  onContinuousChange,
   aiSetup,
   aiLoading,
   aiStreamingText,
@@ -282,10 +278,6 @@ function MemoryCard({
       </div>
 
       <div className="card-footer" onPointerDown={e => e.stopPropagation()}>
-        <label className="auto-next">
-          <input type="checkbox" checked={continuous} onChange={e => onContinuousChange(e.target.checked)} />
-          {t("sky.auto")}
-        </label>
         <button className="expand-trigger" type="button" aria-expanded={expanded} onClick={onToggleExpand}>
           <span>{expanded ? t("card.collapse") : t("card.expand")}</span>
           <kbd className="kbd surface">Space</kbd>

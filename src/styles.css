@@ -234,46 +234,12 @@ button:disabled { cursor: default; }
   padding: 5px var(--card-inset);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
   border-top: 1px solid var(--border);
   background: var(--bg-elevated);
   flex-shrink: 0;
 }
 
-.auto-next {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.auto-next input {
-  flex: none;
-  appearance: none;
-  width: 30px;
-  height: 18px;
-  border-radius: 12px;
-  background: var(--border-strong);
-  cursor: pointer;
-}
-.auto-next input::before {
-  content: "";
-  display: block;
-  margin: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--text-secondary);
-}
-.auto-next input:checked { background: var(--gold); }
-.auto-next input:checked::before { transform: translateX(12px); background: var(--bg-elevated); }
-@media (forced-colors: active) {
-  .auto-next input { appearance: auto; }
-  .auto-next input::before { display: none; }
-}
 .expand-trigger {
   background: none;
   border: none;
@@ -286,8 +252,7 @@ button:disabled { cursor: default; }
   cursor: pointer;
   flex-shrink: 0;
   min-height: 40px;
-  margin-right: -8px;
-  padding: 4px 8px;
+  padding: 4px 16px;
   border-radius: 12px;
   color: var(--text-secondary);
   transition: background .2s, color .2s;
@@ -926,6 +891,42 @@ html:has(dialog[open]) { overflow: hidden; }
   background: rgba(255, 220, 150, 0.24);
   color: #ffe8ad;
   font-weight: 600;
+}
+
+.auto-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  border-top: 1px solid #ffffff24;
+  padding-top: 12px;
+  font-size: 13px;
+  color: #fff4dd;
+  cursor: pointer;
+}
+.auto-next input {
+  flex: none;
+  appearance: none;
+  width: 30px;
+  height: 18px;
+  border-radius: 12px;
+  background: #ffffff38;
+  cursor: pointer;
+}
+.auto-next input::before {
+  content: "";
+  display: block;
+  margin: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff4dd;
+}
+.auto-next input:checked { background: #ffdc96; }
+.auto-next input:checked::before { transform: translateX(12px); background: #172340; }
+@media (forced-colors: active) {
+  .auto-next input { appearance: auto; }
+  .auto-next input::before { display: none; }
 }
 
 .audio-popover {

@@ -46,6 +46,7 @@ export default function App() {
   const [toast, setToast] = useState<string>();
   const [loadingIds, setLoadingIds] = useState(new Set<string>());
   const [streamingSummaries, setStreamingSummaries] = useState<Record<string, string>>({});
+  const [autoAdvance, setAutoAdvance] = useState(storage.getAutoAdvance);
   const [dustBrightness, setDustBrightness] = useState(storage.getDustBrightness);
   const [constellationMode, setConstellationMode] = useState<ConstellationMode>(storage.getConstellationMode);
   const [dustMenuOpen, setDustMenuOpen] = useState(false);
@@ -83,13 +84,16 @@ export default function App() {
       if (!dustMenuRef.current?.contains(e.target as Node)) setDustMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDustMenuOpen(false);
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setDustMenuOpen(false);
+      }
     };
     window.addEventListener("pointerdown", onDown);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [dustMenuOpen]);
 
@@ -382,6 +386,13 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+                <label className="auto-next">
+                  {t("sky.auto")}
+                  <input type="checkbox" checked={autoAdvance} onChange={e => {
+                    setAutoAdvance(e.target.checked);
+                    storage.setAutoAdvance(e.target.checked);
+                  }} />
+                </label>
               </div>
             )}
           </div>
@@ -395,7 +406,7 @@ export default function App() {
           play={play} busy={syncing || committing} onDemo={enterDemo} onLogin={onLogin} onDrawer={onDrawer}
           onSettings={onSettings} onRead={onRead} loadingIds={loadingIds}
           streamingSummaries={streamingSummaries} dustBrightness={dustBrightness}
-          constellationMode={constellationMode}
+          constellationMode={constellationMode} autoAdvance={autoAdvance}
           aiConfigured={!!aiConfig}
           searchOpen={searchOpen}
           onCloseSearch={() => setSearchOpen(false)}

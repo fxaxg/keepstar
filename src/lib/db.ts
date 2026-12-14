@@ -9,6 +9,7 @@ const LS_LOGIN = "xingliu_gh_login";
 const LS_ONBOARDED = "xingliu_onboarded";
 const LS_AI_CONFIG = "xingliu_ai_config";
 const LS_DUST_BRIGHTNESS = "keepstar_dust_brightness";
+const LS_AUTO_ADVANCE = "keepstar_auto_advance";
 const LS_CONSTELLATION_MODE = "keepstar_constellation_mode";
 const LS_AUDIO_SETTINGS = "keepstar_audio_settings";
 
@@ -58,6 +59,9 @@ export const storage = {
     if (v) localStorage.setItem(LS_ONBOARDED, "1");
     else localStorage.removeItem(LS_ONBOARDED);
   },
+
+  getAutoAdvance: () => localStorage.getItem(LS_AUTO_ADVANCE) !== "false",
+  setAutoAdvance: (enabled: boolean) => localStorage.setItem(LS_AUTO_ADVANCE, String(enabled)),
 
   getDustBrightness(): number {
     const saved = localStorage.getItem(LS_DUST_BRIGHTNESS);

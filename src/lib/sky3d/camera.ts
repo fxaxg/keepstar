@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import {
+  COMPANION_SCALE,
   FOCUS_MAX_SCALE,
   FOCUS_MIN_SCALE,
   FOV_DEG,
   MAX_ZOOM,
   MIN_ZOOM,
+  SELECTED_STAR_SCALE,
   type Sky3DSceneData,
   type StarVisual,
 } from "./types";
@@ -134,6 +136,7 @@ export class SkyCameraRig {
 
       const center = selVis.basePos.clone();
       let maxRadius = 70;
+      let rightExtent = 0;
       if (cluster && cluster.memberIndices.length > 1) {
         const cAvg = new THREE.Vector3();
         let count = 0;
@@ -151,19 +154,40 @@ export class SkyCameraRig {
             const mv = visuals[m];
             if (mv && mv.repo.decision !== "unstarred" && mv.repo.decision !== "farewell") {
               maxRadius = Math.max(maxRadius, center.distanceTo(mv.basePos));
+              rightExtent = Math.max(rightExtent, mv.basePos.x - center.x + mv.baseScale * COMPANION_SCALE);
             }
           }
         }
       }
 
-      const baseFocusDist = Math.max(210, Math.min(540, maxRadius * 2.45 + 155));
-      const dist = baseFocusDist / this.focusScale;
-      const visibleHeightAtDist = 2 * dist * Math.tan(THREE.MathUtils.degToRad(FOV_DEG * 0.5));
-      const visibleWidthAtDist = visibleHeightAtDist * (this.width / Math.max(1, this.height));
-      const shiftX = isDesktopSplit ? visibleWidthAtDist * 0.19 : 0;
-      const shiftY = isDesktopSplit ? -visibleHeightAtDist * 0.08 : -visibleHeightAtDist * 0.27;
+      let offsetX = 0;
+      let targetY = this.height * 0.42;
+      let radiusLimit = 110;
+      let baseFocusDist = Math.min(540, maxRadius * 2.45 + 155);
+      if (isDesktopSplit) {
+        // 卡片和星星共用视口中线。较宽的星座稍微拉远镜头，为右侧伴星留出空间。
+        const preferred = THREE.MathUtils.clamp(this.width * 0.13, 170, 220);
+        const groupDist = rightExtent * this.baseCamZ / (preferred + 70);
+        baseFocusDist = Math.max(baseFocusDist, Math.min(groupDist, baseFocusDist * 1.3));
+        const groupWidth = rightExtent * this.baseCamZ / baseFocusDist;
+        offsetX = Math.max(preferred, Math.min(groupWidth + 32, this.width * 0.28));
+      } else {
+        // 窄屏把星星放在卡片上方，矮屏则借用返回按钮与进度之间的空位。
+        const compact = this.height < 800;
+        const shortPhone = this.width <= 720 && this.height <= 740;
+        if (compact && this.width <= 560) offsetX = this.width * 0.1;
+        targetY = shortPhone ? 74 : compact ? 84 : 100;
+        radiusLimit = shortPhone ? 16 : compact ? 22 : 36;
+      }
+      const minDist = selVis.baseScale * SELECTED_STAR_SCALE * this.baseCamZ / radiusLimit;
+      const dist = Math.max(baseFocusDist, minDist) / this.focusScale;
+      const unitsPerPixel = dist / this.baseCamZ;
 
-      const lookTarget = new THREE.Vector3(center.x + shiftX, center.y + shiftY, center.z);
+      const lookTarget = new THREE.Vector3(
+        center.x + offsetX * unitsPerPixel,
+        center.y + (targetY - this.height * 0.5) * unitsPerPixel,
+        center.z
+      );
       const offset = new THREE.Vector3(
         Math.sin(this.focusOrbitYaw) * Math.cos(this.focusOrbitPitch) * dist,
         Math.sin(this.focusOrbitPitch) * dist,

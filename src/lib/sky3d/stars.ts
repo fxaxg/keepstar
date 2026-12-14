@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { starStatus } from "../deck";
-import { hashUnit, matchesStarFilter, STATUS_STYLE, type Sky3DSceneData, type StarVisual } from "./types";
+import {
+  COMPANION_SCALE, hashUnit, matchesStarFilter, SELECTED_STAR_SCALE, STATUS_STYLE,
+  type Sky3DSceneData, type StarVisual,
+} from "./types";
 import type { SkyFilter } from "../../types";
 
 export interface StarFieldResources {
@@ -298,7 +301,7 @@ export class StarFieldLayer {
 
       const targetScale =
         v.baseScale *
-        (isSelected ? 1.48 : isHovered ? 1.32 : isCompanion ? 1.12 : filter && matched ? 1.14 : 1);
+        (isSelected ? SELECTED_STAR_SCALE : isHovered ? 1.32 : isCompanion ? COMPANION_SCALE : filter && matched ? 1.14 : 1);
       const nextScale = THREE.MathUtils.lerp(v.body.scale.x, targetScale, Math.min(1, dt * 10));
       v.body.scale.setScalar(nextScale);
 
