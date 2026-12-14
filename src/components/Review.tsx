@@ -1,6 +1,6 @@
 import "./review.css";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Layers, RotateCcw, Sparkles, Star, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, RotateCcw, Sparkles, Star, Undo2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { reviewOrder, starStatus, toCardView } from "../lib/deck";
 import { isTypingTarget } from "../lib/shortcuts";
@@ -56,9 +56,6 @@ export function Review(props: ReviewProps) {
   const [skyFilter, setSkyFilter] = useState<SkyFilter>(null);
   const [hoveredCompanionId, setHoveredCompanionId] = useState<string>();
   const [history, setHistory] = useState<string[]>([]);
-  // “连续回顾”仅在本轮内覆盖自动翻页偏好。
-  const [chainActive, setChainActive] = useState(false);
-  useEffect(() => setChainActive(false), [props.autoAdvance]);
   const [expanded, setExpanded] = useState(false);
   const [direction, setDirection] = useState(0);
   const [switchingStar, setSwitchingStar] = useState(false);
@@ -143,7 +140,7 @@ export function Review(props: ReviewProps) {
     if (selectedId) stage.current?.focus({ preventScroll: true });
   }, [selectedId]);
 
-  const pick = useCallback((id: string, chain = false) => {
+  const pick = useCallback((id: string) => {
     if (busy || writing.current) return;
     const target = byId.get(id);
     if (!target || target.decision === "farewell" || target.decision === "unstarred") return;
@@ -153,7 +150,6 @@ export function Review(props: ReviewProps) {
     setSwitchingStar(isHop);
     setHoveredCompanionId(undefined);
     setExpanded(false);
-    if (!isHop) setChainActive(chain);
     setSelectedId(id);
     play("pick", order.indexOf(id));
     props.onRead(target);
@@ -188,7 +184,7 @@ export function Review(props: ReviewProps) {
         const r = byId.get(other);
         return r?.decision === null && matchesFilter(r, skyFilter);
       });
-      const next = props.autoAdvance || chainActive
+      const next = props.autoAdvance
         ? nextInConstellation ?? activePool.find(other => other !== id)
         : undefined;
       setHistory(prev => [...prev, id]);
@@ -295,9 +291,11 @@ export function Review(props: ReviewProps) {
                 <button className="action warm" onClick={pickRandom}>
                   <Sparkles size={18} />{t("sky.pick")}
                 </button>
-                <button className="action" onClick={() => pick(activePool[0], true)}>
-                  <Layers size={18} />{t("sky.chain")}
-                </button>
+                {guest && (
+                  <button className="action" onClick={onLogin}>
+                    <GithubIcon size={17} />{t("landing.login")}
+                  </button>
+                )}
               </div>
             </>
           )}
