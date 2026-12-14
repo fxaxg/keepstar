@@ -124,11 +124,49 @@ export async function fetchViewerLogin(token: string): Promise<string> {
   return data.login;
 }
 
+type FpData = {
+  user: {
+    repositories: {
+      nodes: Array<{
+        createdAt: string;
+        pushedAt: string;
+        parent: { nameWithOwner: string } | null;
+      }>;
+    };
+  };
+  prs: {
+    nodes: Array<{
+      title?: string;
+      state?: string;
+      createdAt?: string;
+      repository?: { nameWithOwner: string };
+    }>;
+  };
+  issues: {
+    nodes: Array<{
+      title?: string;
+      state?: string;
+      createdAt?: string;
+      repository?: { nameWithOwner: string };
+    }>;
+  };
+};
+
+function fetchFootprints(token: string, login: string) {
+  return runGraphql<FpData>(token, QUERY_FOOTPRINTS, {
+    login,
+    prQuery: `is:pr author:${login}`,
+    issueQuery: `is:issue author:${login}`,
+  });
+}
+
 export async function fetchAllStarsAndFootprints(
-  token: string
+  token: string,
+  onPage?: (repos: readonly RepoRecord[]) => void
 ): Promise<{ login: string; repos: RepoRecord[] }> {
   let cursor: string | null = null;
   let login = "";
+  let footprints: Promise<FpData | null> | undefined;
   const repos: RepoRecord[] = [];
 
   while (true) {
@@ -162,7 +200,10 @@ export async function fetchAllStarsAndFootprints(
     };
 
     const data: PageData = await runGraphql<PageData>(token, QUERY_STARS_PAGE, { cursor });
-    if (!login) login = data.viewer.login;
+    if (!login) {
+      login = data.viewer.login;
+      footprints = fetchFootprints(token, login).catch(() => null);
+    }
     const conn: PageData["viewer"]["starredRepositories"] = data.viewer.starredRepositories;
 
     for (const edge of conn.edges) {
@@ -196,6 +237,7 @@ export async function fetchAllStarsAndFootprints(
       });
     }
 
+    onPage?.(repos);
     if (!conn.pageInfo.hasNextPage) break;
     if (!conn.pageInfo.endCursor || conn.pageInfo.endCursor === cursor) throw new Error("Incomplete Star list");
     cursor = conn.pageInfo.endCursor;
@@ -203,39 +245,8 @@ export async function fetchAllStarsAndFootprints(
 
   if (login) {
     try {
-      type FpData = {
-        user: {
-          repositories: {
-            nodes: Array<{
-              createdAt: string;
-              pushedAt: string;
-              parent: { nameWithOwner: string } | null;
-            }>;
-          };
-        };
-        prs: {
-          nodes: Array<{
-            title?: string;
-            state?: string;
-            createdAt?: string;
-            repository?: { nameWithOwner: string };
-          }>;
-        };
-        issues: {
-          nodes: Array<{
-            title?: string;
-            state?: string;
-            createdAt?: string;
-            repository?: { nameWithOwner: string };
-          }>;
-        };
-      };
-
-      const fp = await runGraphql<FpData>(token, QUERY_FOOTPRINTS, {
-        login,
-        prQuery: `is:pr author:${login}`,
-        issueQuery: `is:issue author:${login}`,
-      });
+      const fp = await footprints;
+      if (!fp) return { login, repos };
 
       const forksMap = new Map<string, ForkRecord>();
       for (const f of fp.user?.repositories?.nodes ?? []) {

@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CircleHelp, Languages, ListChecks, Moon, RefreshCw, Search, Settings, Sparkles, Sun } from "lucide-react";
 import { useSound } from "./components/Ambience";
-import { AuthView } from "./components/AuthView";
 import { Brand, GithubIcon } from "./components/Brand";
 import { sampleRepos } from "./components/Demo";
 import { Dialog } from "./components/Dialog";
-import { FarewellDrawer } from "./components/FarewellDrawer";
 import { Guide } from "./components/Landing";
 import { Review } from "./components/Review";
-import { SettingsModal } from "./components/SettingsModal";
 import { Sky } from "./components/Sky";
 import { useI18n } from "./i18n";
 import { generateMemorySummary } from "./lib/ai";
@@ -17,6 +14,10 @@ import { toFarewellItem } from "./lib/deck";
 import { fetchAllStarsAndFootprints, fetchReadmeExcerpt, fetchRepoCover, fetchViewerLogin, unstarReposBatch } from "./lib/github";
 import { formatModShortcut, isMac, isTypingTarget } from "./lib/shortcuts";
 import type { ConstellationMode, RepoRecord } from "./types";
+
+const SettingsModal = lazy(() => import("./components/SettingsModal").then(m => ({ default: m.SettingsModal })));
+const FarewellDrawer = lazy(() => import("./components/FarewellDrawer").then(m => ({ default: m.FarewellDrawer })));
+const AuthView = lazy(() => import("./components/AuthView").then(m => ({ default: m.AuthView })));
 
 type Panel = "auth" | "guide" | "settings" | "drawer" | null;
 
@@ -38,6 +39,8 @@ export default function App() {
   const [repos, setRepos] = useState<RepoRecord[] | null>(null);
   const [session, setSession] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [preview, setPreview] = useState<RepoRecord[]>([]);
+  const [syncCount, setSyncCount] = useState(0);
   const [syncFailed, setSyncFailed] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [toast, setToast] = useState<string>();
@@ -132,7 +135,12 @@ export default function App() {
     setSyncing(true);
     setSyncFailed(false);
     try {
-      const { login: user, repos: incoming } = await fetchAllStarsAndFootprints(activeToken);
+      const { login: user, repos: incoming } = await fetchAllStarsAndFootprints(activeToken, page => {
+        if (repos || storage.getToken() !== activeToken) return;
+        setSyncCount(page.length);
+        // 保持首批星座的位置稳定，完整列表到齐后再切入可操作的星空。
+        setPreview(current => current.length ? current : page.slice(0, 80));
+      });
       if (storage.getToken() !== activeToken) return;
       storage.setLogin(user);
       setLogin(user);
@@ -144,6 +152,8 @@ export default function App() {
       showToast(t("toast.syncFailed", { error: String(error) }));
     } finally {
       setSyncing(false);
+      setSyncCount(0);
+      setPreview([]);
     }
   }
 
@@ -392,39 +402,42 @@ export default function App() {
           onDecision={decide} onRestart={() => restart()} />
       ) : (
         <>
-          <Sky repos={[]} dustBrightness={dustBrightness} constellationMode={constellationMode} onPet={() => play("pet")} onPick={() => {}} />
+          <Sky repos={preview} dustBrightness={dustBrightness} constellationMode={constellationMode} onPet={() => play("pet")} />
           {!onboarded ?
-            <div className="onboarding"><AuthView step={2} login={login} onFinishOnboarding={() => {
+            <div className="onboarding"><Suspense fallback={null}><AuthView step={2} login={login} onFinishOnboarding={() => {
               refreshAi(); setOnboarded(true);
-            }} /></div> :
-            <div className="hero-copy" role="status">
+            }} /></Suspense></div> :
+            <div className="hero-copy reviewing" role="status">
               <h1>{t(syncFailed ? "sky.syncError" : "state.syncingEyebrow")}</h1>
-              <p>{t(syncFailed ? "sky.retryHint" : "state.syncingSub")}</p>
+              <p>{syncCount > 0 ? t("state.syncCount", { count: syncCount })
+                : t(syncFailed ? "sky.retryHint" : "state.syncingSub")}</p>
               {syncFailed && token && <button className="action warm" onClick={() => sync(token)}>{t("topbar.sync")}</button>}
             </div>}
         </>
       )}
       {panel === "guide" && <Guide onClose={closePanel} />}
-      {panel === "auth" && <Dialog kind="auth" label={t("auth.title")} onClose={closePanel}>
-        <AuthView step={1} authError={authError} onDemo={enterDemo} onPatAuthorized={authorize} />
-      </Dialog>}
-      <FarewellDrawer open={panel === "drawer"} items={farewellList} committing={committing}
-        onClose={closePanel} onRestore={async id => {
-          if (await decide(id, "keep")) showToast(t("toast.restored", { repo: id }));
-        }} onCommitAll={commitFarewell} />
-      <SettingsModal open={panel === "settings"} login={login} onClose={closePanel}
-        onSaved={() => { refreshAi(); showToast(t("toast.aiSaved")); }}
-        onResetProgress={() => restart(true)}
-        onLogout={async () => {
-          await storage.clearAll();
-          setPanel(null);
-          setToken(null);
-          setLogin(null);
-          setOnboarded(false);
-          setRepos(null);
-          setSession(n => n + 1);
-          setToast(undefined);
-        }} />
+      <Suspense fallback={null}>
+        {panel === "auth" && <Dialog kind="auth" label={t("auth.title")} onClose={closePanel}>
+          <AuthView step={1} authError={authError} onDemo={enterDemo} onPatAuthorized={authorize} />
+        </Dialog>}
+        {panel === "drawer" && <FarewellDrawer open items={farewellList} committing={committing}
+          onClose={closePanel} onRestore={async id => {
+            if (await decide(id, "keep")) showToast(t("toast.restored", { repo: id }));
+          }} onCommitAll={commitFarewell} />}
+        {panel === "settings" && <SettingsModal open login={login} onClose={closePanel}
+          onSaved={() => { refreshAi(); showToast(t("toast.aiSaved")); }}
+          onResetProgress={() => restart(true)}
+          onLogout={async () => {
+            await storage.clearAll();
+            setPanel(null);
+            setToken(null);
+            setLogin(null);
+            setOnboarded(false);
+            setRepos(null);
+            setSession(n => n + 1);
+            setToast(undefined);
+          }} />}
+      </Suspense>
       {toast && <div role="status" className="toast">{toast}</div>}
     </main>
   );

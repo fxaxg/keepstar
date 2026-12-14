@@ -12,8 +12,10 @@ const LS_DUST_BRIGHTNESS = "keepstar_dust_brightness";
 const LS_CONSTELLATION_MODE = "keepstar_constellation_mode";
 const LS_AUDIO_SETTINGS = "keepstar_audio_settings";
 
+let connection: Promise<IDBDatabase> | undefined;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  return connection ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -21,8 +23,13 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_REPOS, { keyPath: "nameWithOwner" });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => { db.close(); connection = undefined; };
+      db.onclose = () => { connection = undefined; };
+      resolve(db);
+    };
+    req.onerror = () => { connection = undefined; reject(req.error); };
   });
 }
 
@@ -145,29 +152,33 @@ export const storage = {
   },
 
   async syncRepos(incoming: RepoRecord[]): Promise<void> {
-    const existing = await this.listRepos();
-    const existingMap = new Map(existing.map((r) => [r.nameWithOwner, r]));
-
     const db = await openDb();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_REPOS, "readwrite");
       const store = tx.objectStore(STORE_REPOS);
-      const ids = new Set(incoming.map(r => r.nameWithOwner));
-      for (const repo of existing) {
-        if (!ids.has(repo.nameWithOwner) && repo.decision !== "unstarred") {
-          store.put({ ...repo, decision: "unstarred" });
+      // 同一事务读取并合并本地决策，避免覆盖并发完成的摘要或留存操作。
+      const read = store.getAll();
+      read.onsuccess = () => {
+        const existing = new Map((read.result as RepoRecord[]).map(r => [r.nameWithOwner, r]));
+        const ids = new Set<string>();
+        for (const item of incoming) {
+          ids.add(item.nameWithOwner);
+          const previous = existing.get(item.nameWithOwner);
+          const old = previous?.decision === "unstarred" ? undefined : previous;
+          store.put({
+            ...item,
+            aiSummary: old?.aiSummary ?? item.aiSummary ?? null,
+            decision: old?.decision ?? item.decision ?? null,
+            decidedAt: old?.decidedAt ?? item.decidedAt ?? null,
+          });
         }
-      }
-      for (const item of incoming) {
-        const previous = existingMap.get(item.nameWithOwner);
-        const old = previous?.decision === "unstarred" ? undefined : previous;
-        store.put({
-          ...item,
-          aiSummary: old?.aiSummary ?? item.aiSummary ?? null,
-          decision: old?.decision ?? item.decision ?? null,
-          decidedAt: old?.decidedAt ?? item.decidedAt ?? null,
-        });
-      }
+        for (const repo of existing.values()) {
+          if (!ids.has(repo.nameWithOwner) && repo.decision !== "unstarred") {
+            store.put({ ...repo, decision: "unstarred" });
+          }
+        }
+      };
+      tx.onabort = () => reject(tx.error);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

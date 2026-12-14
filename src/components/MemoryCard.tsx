@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Activity, Archive, ArrowUpRight, ChevronDown, History, Info, Maximize2, Moon, Sparkles, Star } from "lucide-react";
-import { motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { useI18n } from "../i18n";
 import { Dialog } from "./Dialog";
 import type { CardView } from "../types";
@@ -47,7 +47,24 @@ function Cover({ card }: { card: CardView }) {
 
 const signalIcons = { danger: Archive, warn: Moon, gold: Sparkles, alive: Activity, neutral: Info };
 
-export function MemoryCard({
+interface CardDeckProps {
+  direction: number;
+  current: MemoryCardProps | null;
+  onReady: (ready: boolean) => void;
+}
+
+export default function CardDeck({ direction, current, onReady }: CardDeckProps) {
+  useEffect(() => { onReady(true); }, [onReady]);
+  return (
+    <MotionConfig reducedMotion="user">
+      <AnimatePresence custom={direction}>
+        {current && <MemoryCard key={current.card.id} {...current} />}
+      </AnimatePresence>
+    </MotionConfig>
+  );
+}
+
+function MemoryCard({
   card,
   expanded,
   aiConfigured,

@@ -78,6 +78,7 @@
   },
   "state": {
     "syncingEyebrow": "正在同步星海",
+    "syncCount": "已找到 {count} 颗星，正在收集它们的足迹…",
     "syncingTitle": "拉取你的 Star 与贡献足迹…",
     "syncingSub": "数据直接从 GitHub 同步到本机浏览器缓存，稍候片刻。",
     "exhaustedEyebrow": "星海已巡礼完毕",

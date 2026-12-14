@@ -78,6 +78,7 @@
   },
   "state": {
     "syncingEyebrow": "Syncing your stars",
+    "syncCount": "Found {count} stars so far…",
     "syncingTitle": "Fetching repositories & footprints…",
     "syncingSub": "Pulling directly from GitHub into your browser cache. Just a moment.",
     "exhaustedEyebrow": "All caught up",

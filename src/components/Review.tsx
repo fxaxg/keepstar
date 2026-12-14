@@ -1,6 +1,5 @@
 import "./review.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Layers, RotateCcw, Sparkles, Star, Undo2, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { reviewOrder, starStatus, toCardView } from "../lib/deck";
@@ -10,10 +9,11 @@ import type { ConstellationMode, RepoRecord, SkyFilter } from "../types";
 import type { Play } from "./Ambience";
 import { GithubIcon } from "./Brand";
 import { Landing } from "./Landing";
-import { MemoryCard } from "./MemoryCard";
-import { SearchModal } from "./SearchModal";
 import { Sky } from "./Sky";
 import { StarGlyph } from "./StarGlyph";
+
+const CardDeck = lazy(() => import("./MemoryCard"));
+const SearchModal = lazy(() => import("./SearchModal").then(m => ({ default: m.SearchModal })));
 
 type Decision = "keep" | "farewell";
 
@@ -43,7 +43,13 @@ interface ReviewProps {
 export function Review(props: ReviewProps) {
   const { repos, guest, home, login, play, onLogin, onDemo, busy } = props;
   const { t, locale } = useI18n();
-  const reduced = useReducedMotion();
+  const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const changed = () => setReduced(media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, []);
   const [order] = useState(() => guest ? repos.map(r => r.nameWithOwner) : reviewOrder(repos));
   const [selectedId, setSelectedId] = useState<string>();
   const [skyFilter, setSkyFilter] = useState<SkyFilter>(null);
@@ -116,7 +122,8 @@ export function Review(props: ReviewProps) {
   const count = repos.filter(r => r.decision !== "unstarred").length;
   const reviewed = count - pending.length;
   const [revealedId, setRevealedId] = useState<string>();
-  const revealed = reduced || revealedId === selectedId;
+  const [deckReady, setDeckReady] = useState(false);
+  const revealed = deckReady && (reduced || revealedId === selectedId);
   useEffect(() => {
     if (!selectedId || reduced) {
       setRevealedId(undefined);
@@ -324,17 +331,18 @@ export function Review(props: ReviewProps) {
           {progress}
         </div>}
         <div className="card-deck">
-          <AnimatePresence custom={direction}>
-            {card && selected && revealed && <MemoryCard key={card.id} card={card}
-              expanded={expanded} aiConfigured={props.aiConfigured}
-              aiLoading={props.loadingIds.has(card.id)}
-              aiStreamingText={props.streamingSummaries[card.id]}
-              hoveredCompanionId={hoveredCompanionId}
-              onSelectCompanion={(id) => pick(id)}
-              onHoverCompanion={setHoveredCompanionId}
-              onOpenAiSettings={guest ? undefined : props.onSettings}
-              onToggleExpand={toggleExpand} onDecide={decide} />}
-          </AnimatePresence>
+          {!home && <Suspense fallback={null}>
+            <CardDeck onReady={setDeckReady} direction={direction} current={card && selected && revealed ? {
+              card, expanded, aiConfigured: props.aiConfigured,
+              aiLoading: props.loadingIds.has(card.id),
+              aiStreamingText: props.streamingSummaries[card.id],
+              hoveredCompanionId,
+              onSelectCompanion: id => pick(id),
+              onHoverCompanion: setHoveredCompanionId,
+              onOpenAiSettings: guest ? undefined : props.onSettings,
+              onToggleExpand: toggleExpand, onDecide: decide,
+            } : null} />
+          </Suspense>}
         </div>
         {card && revealed && <div className="review-controls">
           <div className="dock">
@@ -349,13 +357,11 @@ export function Review(props: ReviewProps) {
           <label><input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)} />{t("sky.auto")}</label>
         </div>}
       </div>
-      <SearchModal
-        open={props.searchOpen}
-        repos={repos}
-        login={login}
-        onClose={props.onCloseSearch}
-        onSelect={id => pick(id)}
-      />
+      {props.searchOpen && (
+        <Suspense fallback={null}>
+          <SearchModal open repos={repos} login={login} onClose={props.onCloseSearch} onSelect={id => pick(id)} />
+        </Suspense>
+      )}
     </>
   );
 }

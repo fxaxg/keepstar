@@ -54,9 +54,9 @@ export interface StarVisual {
   phase: number;
   isOwn: boolean;
   hasPr: boolean;
-  group: THREE.Group;
-  starMesh: THREE.Mesh;
-  glowSprite: THREE.Sprite;
+  body: THREE.Object3D;
+  color: THREE.Color;
+  emissive: THREE.Color;
   ringPlane?: THREE.Mesh;
   flareSprite?: THREE.Sprite;
   fireflySprite?: THREE.Sprite;

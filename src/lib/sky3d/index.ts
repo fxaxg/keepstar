@@ -58,13 +58,16 @@ export class Sky3DEngine {
   private pointerInside = false;
   private hoveredIndex: number | undefined;
   private raycaster = new THREE.Raycaster();
-  private reducedMotion: boolean;
+  private hitMesh: THREE.Mesh;
+  private motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  private lastInteraction = 0;
+  private pendingPointer?: { x: number; y: number };
+  private wake = () => { this.lastInteraction = performance.now(); };
 
   private rafId = 0;
   private lastTime = 0;
   private lastHudPush = 0;
   private lastSelectedId: string | undefined;
-  private lastLayoutSig = "";
   private disposed = false;
 
   private onHudUpdate: (hud: HudSnapshot) => void;
@@ -79,7 +82,8 @@ export class Sky3DEngine {
   ) {
     this.onHudUpdate = callbacks.onHudUpdate;
     this.onHoverCompanionChange = callbacks.onHoverCompanionChange;
-    this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.motion.addEventListener("change", this.wake);
+    document.addEventListener("visibilitychange", this.wake);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -105,6 +109,7 @@ export class Sky3DEngine {
     this.scene.add(this.focusLight);
 
     this.starGeometry = createRoundedStarGeometry();
+    this.hitMesh = new THREE.Mesh(this.starGeometry);
     this.planeGeometry = new THREE.PlaneGeometry(1, 1);
     this.glowTexture = createGlowTexture();
     this.flareTexture = createFlareTexture();
@@ -154,7 +159,9 @@ export class Sky3DEngine {
 
   public resize(width: number, height: number) {
     if (!width || !height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.wake();
+    const pixelBudget = Math.max(1, Math.sqrt(5_000_000 / (width * height)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, pixelBudget);
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.dustUniforms.uPixelRatio.value = dpr;
@@ -162,18 +169,19 @@ export class Sky3DEngine {
   }
 
   public updateData(next: Sky3DSceneData) {
+    this.wake();
+    const prev = this.data;
     const prevSelected = this.lastSelectedId;
     this.data = next;
     this.dustUniforms.uBrightness.value = next.dustBrightness;
 
-    this.indexById.clear();
-    next.repos.forEach((r, i) => this.indexById.set(r.nameWithOwner, i));
-
-    const layoutSig = `${this.rig.width}x${this.rig.height}:${next.points.length}:${next.login ?? ""}:${next.repos.map(r => r.nameWithOwner).join(",")}`;
-    if (layoutSig !== this.lastLayoutSig) {
-      this.lastLayoutSig = layoutSig;
+    const rebuild = next.points !== prev.points || next.login !== prev.login;
+    if (rebuild) {
+      this.indexById.clear();
+      next.repos.forEach((r, i) => this.indexById.set(r.nameWithOwner, i));
+      this.hoveredIndex = undefined;
       this.stars.rebuild(next, this.rig.width, this.rig.height, this.rig.baseCamZ);
-    } else {
+    } else if (prev.repos !== next.repos) {
       this.stars.syncDecisions(next.repos);
     }
 
@@ -190,11 +198,16 @@ export class Sky3DEngine {
       }
     }
 
-    this.lines.rebuild(this.data, this.stars.visuals, this.indexById, this.hoveredIndex);
+    if (rebuild || prev.repos !== next.repos || next.selectedId !== prevSelected ||
+        prev.filter !== next.filter || prev.constellationMode !== next.constellationMode ||
+        prev.hoveredCompanionId !== next.hoveredCompanionId) {
+      this.lines.rebuild(this.data, this.stars.visuals, this.indexById, this.hoveredIndex);
+    }
     this.pushHud(true);
   }
 
   public zoomAtScreen(factor: number, screenX: number, screenY: number) {
+    this.wake();
     this.rig.zoomAtScreen(factor, screenX, screenY, Boolean(this.data.selectedId));
     this.pushHud(true);
   }
@@ -205,17 +218,20 @@ export class Sky3DEngine {
   }
 
   public resetView() {
+    this.wake();
     this.rig.resetView(Boolean(this.data.selectedId));
     this.pushHud(true);
   }
 
   public dragBy(dx: number, dy: number) {
+    this.wake();
     if (this.rig.dragBy(dx, dy, Boolean(this.data.selectedId))) {
       this.pushHud(true);
     }
   }
 
   public setPointer(clientX: number, clientY: number, inside: boolean) {
+    this.wake();
     const rect = this.renderer.domElement.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
@@ -224,6 +240,7 @@ export class Sky3DEngine {
       this.pointerNdc.set((x / rect.width) * 2 - 1, -(y / rect.height) * 2 + 1);
     }
 
+    this.pendingPointer = inside ? { x, y } : undefined;
     if (!inside) {
       if (this.hoveredIndex !== undefined) {
         this.hoveredIndex = undefined;
@@ -231,9 +248,10 @@ export class Sky3DEngine {
         this.pushHud(true);
       }
       if (this.data.selectedId) this.onHoverCompanionChange(undefined);
-      return;
     }
+  }
 
+  private updateHover(x: number, y: number) {
     const picked = this.pickStarAt(x, y);
     if (this.data.selectedId) {
       const selIdx = this.indexById.get(this.data.selectedId);
@@ -262,53 +280,38 @@ export class Sky3DEngine {
     const ndc = new THREE.Vector2((screenX / width) * 2 - 1, -(screenY / height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, camera);
 
-    const selectableMeshes: THREE.Object3D[] = [];
     const selIdx = this.data.selectedId ? this.indexById.get(this.data.selectedId) : undefined;
     const selPoint = selIdx != null ? this.data.points[selIdx] : undefined;
     const activeCluster = selPoint ? this.data.clusters[selPoint.clusterId] : undefined;
-    const allowedSet = this.data.selectedId && activeCluster ? new Set(activeCluster.memberIndices) : null;
-
-    for (const v of visuals) {
-      if (!v.group.visible) continue;
-      if (allowedSet) {
-        if (
-          v.index === selIdx ||
-          !allowedSet.has(v.index) ||
-          v.repo.decision === "unstarred" ||
-          v.repo.decision === "farewell"
-        ) {
-          continue;
-        }
-      } else if (v.repo.decision || !matchesStarFilter(v, this.data.filter)) {
-        continue;
-      }
-      selectableMeshes.push(v.starMesh);
-    }
-
-    const hits = this.raycaster.intersectObjects(selectableMeshes, false);
-    if (hits.length > 0) {
-      const idx = hits[0].object.userData.starIndex as number | undefined;
-      if (idx != null) return idx;
-    }
-
+    const allowed = activeCluster?.memberIndices;
+    let hit: number | undefined;
+    let nearest = Infinity;
     let bestIdx: number | undefined;
     let bestDist = 24;
     const tmp = new THREE.Vector3();
+    const hits: THREE.Intersection[] = [];
+
+    // 先用包围球排除远处的星，只有指针附近的候选需要精确三角面检测。
     for (const v of visuals) {
-      if (!v.group.visible) continue;
-      if (allowedSet) {
-        if (
-          v.index === selIdx ||
-          !allowedSet.has(v.index) ||
-          v.repo.decision === "unstarred" ||
-          v.repo.decision === "farewell"
-        ) {
-          continue;
+      if (!v.body.visible) continue;
+      if (allowed) {
+        if (v.index === selIdx || !allowed.includes(v.index) ||
+            v.repo.decision === "unstarred" || v.repo.decision === "farewell") continue;
+      } else if (v.repo.decision || !matchesStarFilter(v, this.data.filter)) continue;
+
+      if (this.raycaster.ray.distanceSqToPoint(v.body.position) <= (v.body.scale.x * 1.2) ** 2) {
+        this.hitMesh.matrixWorld.copy(v.body.matrix);
+        hits.length = 0;
+        this.hitMesh.raycast(this.raycaster, hits);
+        for (const intersection of hits) {
+          if (intersection.distance < nearest) {
+            nearest = intersection.distance;
+            hit = v.index;
+          }
         }
-      } else if (v.repo.decision || !matchesStarFilter(v, this.data.filter)) {
-        continue;
       }
-      tmp.copy(v.group.position).project(camera);
+      if (hit != null) continue;
+      tmp.copy(v.body.position).project(camera);
       if (tmp.z > 1) continue;
       const sx = (tmp.x * 0.5 + 0.5) * width;
       const sy = (-tmp.y * 0.5 + 0.5) * height;
@@ -318,7 +321,7 @@ export class Sky3DEngine {
         bestIdx = v.index;
       }
     }
-    return bestIdx;
+    return hit ?? bestIdx;
   }
 
   private pushHud(force = false) {
@@ -342,8 +345,8 @@ export class Sky3DEngine {
     let hoveredStar: HudSnapshot["hoveredStar"] = null;
     if (!this.data.selectedId && this.hoveredIndex != null) {
       const v = visuals[this.hoveredIndex];
-      if (v && v.group.visible && !v.repo.decision) {
-        const p = project(v.group.position);
+      if (v && v.body.visible && !v.repo.decision) {
+        const p = project(v.body.position);
         if (p.visible) hoveredStar = { id: v.repo.nameWithOwner, status: v.status, x: p.x, y: p.y };
       }
     }
@@ -360,7 +363,7 @@ export class Sky3DEngine {
         for (const m of cluster.memberIndices) {
           const mv = visuals[m];
           if (!mv || mv.repo.decision === "unstarred" || mv.repo.decision === "farewell") continue;
-          const p = project(mv.group.position);
+          const p = project(mv.body.position);
           if (p.visible) {
             sumX += p.x;
             if (p.y > maxY) maxY = p.y;
@@ -414,11 +417,20 @@ export class Sky3DEngine {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.loop);
 
+    if (document.hidden) return;
+    // 镜头、坠落和闪光动画结束后，静置时只需约 30 帧。
+    const idle = now - this.lastInteraction > 1200;
+    const reducedMotion = this.motion.matches;
+    if (idle && (reducedMotion || now - this.lastTime < 27)) return;
+    if (this.pendingPointer) {
+      this.updateHover(this.pendingPointer.x, this.pendingPointer.y);
+      this.pendingPointer = undefined;
+    }
     const dt = Math.min(0.05, (now - this.lastTime) * 0.001);
     this.lastTime = now;
     const t = now * 0.001;
 
-    this.dustUniforms.uTime.value = this.reducedMotion ? 0 : t;
+    this.dustUniforms.uTime.value = reducedMotion ? 0 : t;
 
     const selIdx = this.data.selectedId ? this.indexById.get(this.data.selectedId) : undefined;
     this.rig.step({
@@ -428,7 +440,7 @@ export class Sky3DEngine {
       selIdx,
       pointerNdc: this.pointerNdc,
       pointerInside: this.pointerInside,
-      reducedMotion: this.reducedMotion,
+      reducedMotion,
       focusLight: this.focusLight,
     });
 
@@ -445,7 +457,7 @@ export class Sky3DEngine {
 
     const selPoint = selIdx != null ? this.data.points[selIdx] : undefined;
     const activeCluster = selPoint ? this.data.clusters[selPoint.clusterId] : undefined;
-    const activeMembers = activeCluster ? new Set(activeCluster.memberIndices) : null;
+    const activeMembers = activeCluster?.memberIndices;
 
     this.stars.animate({
       dt,
@@ -457,16 +469,20 @@ export class Sky3DEngine {
       hoveredCompanionId: this.data.hoveredCompanionId,
       activeMembers,
       filter: this.data.filter,
-      reducedMotion: this.reducedMotion,
+      reducedMotion,
     });
 
     this.renderer.render(this.scene, this.rig.camera);
-    this.pushHud(false);
+    if (!idle && (selIdx != null || this.hoveredIndex != null || this.lastHudPush < this.lastInteraction)) {
+      this.pushHud(false);
+    }
   };
 
   public dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    this.motion.removeEventListener("change", this.wake);
+    document.removeEventListener("visibilitychange", this.wake);
     this.lines.clear();
     this.stars.clear();
     this.starGeometry.dispose();

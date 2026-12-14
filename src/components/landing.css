@@ -433,7 +433,9 @@
   border-radius: 50%;
   transition: transform .36s var(--ease);
 }
-.hero-star canvas {
+.hero-star canvas[data-ready] + svg { display: none; }
+.hero-star svg { position: absolute; inset: 0; rotate: 12deg; }
+.hero-star canvas, .hero-star svg {
   display: block;
   width: 100%;
   height: 100%;
