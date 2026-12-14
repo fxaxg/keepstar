@@ -306,7 +306,15 @@ export default function App() {
   return (
     <main className="universe">
       <header className="topbar">
-        {demo ? <button className="return" onClick={exitDemo}><ArrowLeft size={18} />{t("landing.home")}</button> : <Brand />}
+        {demo ? (
+          <div className="topbar-left">
+            <button className="return" onClick={exitDemo}><ArrowLeft size={18} />{t("landing.home")}</button>
+            <button type="button" className="demo-pill" onClick={onLogin} title={t("landing.demoBadgeTitle")}>
+              <span className="demo-dot" aria-hidden="true" />
+              <span>{t("landing.demoBadge")}</span>
+            </button>
+          </div>
+        ) : <Brand />}
         <nav className="tools">
           {canSearch && (
             <button
@@ -332,7 +340,7 @@ export default function App() {
               aria-label={t("topbar.settingsTitle")} title={t("topbar.settingsTitle")}><Settings /></button>
           </>}
           {!token && (demo ?
-            <button className="list-btn" onClick={onLogin} aria-label={t("landing.login")}>
+            <button className="list-btn demo-login" onClick={onLogin} aria-label={t("landing.login")}>
               <GithubIcon size={18} /><span>{t("landing.login")}</span>
             </button> :
             <a className="tool" href="https://github.com/fxaxg/keepstar" target="_blank" rel="noopener noreferrer"

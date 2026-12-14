@@ -62,6 +62,7 @@ export function Review(props: ReviewProps) {
   const [expanded, setExpanded] = useState(false);
   const [direction, setDirection] = useState(0);
   const [switchingStar, setSwitchingStar] = useState(false);
+  const [nudgeDismissed, setNudgeDismissed] = useState(false);
   const writing = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const byId = useMemo(() => new Map(repos.map(r => [r.nameWithOwner, r])), [repos]);
@@ -239,7 +240,13 @@ export function Review(props: ReviewProps) {
     title={t("dock.undoTitle")} aria-label={t("dock.undoTitle")}><Undo2 /></button>;
   const progress = count > 0 && (
     <div className="total-progress">
-      <span>{t(guest ? "landing.demo" : "sky.progress")}</span>
+      {guest ? (
+        <button type="button" className="demo-tag" onClick={onLogin} title={t("landing.demoBadgeTitle")}>
+          {t("landing.demo")}
+        </button>
+      ) : (
+        <span>{t("sky.progress")}</span>
+      )}
       <progress max={count} value={reviewed} aria-label={t("sky.progress")} />
       <span>{reviewed} / {count}</span>
     </div>
@@ -282,7 +289,7 @@ export function Review(props: ReviewProps) {
           ) : (
             <>
               <h1>{t(guest ? "sky.demoTitle" : "sky.welcome", { count })}</h1>
-              <p>{t(guest ? "sky.demoHint" : "sky.hint", { remaining: pending.length })}</p>
+              <p>{t(guest ? "sky.demoHint" : "sky.hint", { count, remaining: pending.length })}</p>
               <div className="hero-actions">
                 {last && undoButton}
                 <button className="action warm" onClick={pickRandom}>
@@ -364,6 +371,24 @@ export function Review(props: ReviewProps) {
           </div>
         </div>}
       </div>
+      {guest && !home && !done && reviewed >= 3 && !nudgeDismissed && (
+        <aside className={`demo-nudge${selected ? " reviewing" : ""}`} role="status" aria-live="polite">
+          <Sparkles size={15} className="demo-nudge-icon" aria-hidden="true" />
+          <span className="demo-nudge-text">{t("landing.demoNudge")}</span>
+          <button type="button" className="demo-nudge-cta" onClick={onLogin}>
+            <GithubIcon size={14} />
+            <span>{t("landing.login")}</span>
+          </button>
+          <button
+            type="button"
+            className="demo-nudge-close"
+            onClick={() => setNudgeDismissed(true)}
+            aria-label={t("landing.close")}
+          >
+            <X size={14} />
+          </button>
+        </aside>
+      )}
       {props.searchOpen && (
         <Suspense fallback={null}>
           <SearchModal open repos={repos} login={login} onClose={props.onCloseSearch} onSelect={id => pick(id)} />
